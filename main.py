@@ -812,7 +812,7 @@ HTML_PAGE = """<!doctype html>
     </div>
     <div class="field">
       <label>Usuário</label>
-      <input id="auth-user" type="text" placeholder="ex: padula" autocomplete="username" />
+      <input id="auth-user" type="text" placeholder="" autocomplete="username" />
     </div>
     <div class="field">
       <label>PIN / Senha</label>
