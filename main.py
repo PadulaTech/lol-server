@@ -448,6 +448,7 @@ def api_health():
         "agentes_conectados": len(ws_agentes),
     }
 
+
 @app.get("/api/public-status")
 def api_public_status():
     return {
@@ -459,6 +460,7 @@ def api_public_status():
         "max_simultaneos": MAX_USUARIOS_SIMULTANEOS,
         "agentes_conectados": len(ws_agentes),
     }
+
 
 @app.get("/api/presets")
 def api_get_presets(request: Request):
@@ -715,6 +717,11 @@ HTML_PAGE = """<!doctype html>
       color: #a7f3d0; border-radius: 10px; padding: 9px 12px;
       font-size: 0.84rem; font-weight: 600; margin-bottom: 10px;
     }
+    #match-status-banner {
+      display: none; background: rgba(34, 197, 94, 0.14); border: 1px solid var(--success);
+      color: #bbf7d0; border-radius: 10px; padding: 9px 12px;
+      font-size: 0.84rem; font-weight: 700; margin-bottom: 10px;
+    }
     #block-reason {
       display: none; background: rgba(184, 50, 50, 0.18); border: 1px solid #d9534f;
       color: #fecaca; border-radius: 10px; padding: 8px 12px;
@@ -854,6 +861,7 @@ HTML_PAGE = """<!doctype html>
     </div>
 
     <div id="banner">Conectado ao servidor. Aguardando agente do PC...</div>
+    <div id="match-status-banner"></div>
     <div id="block-reason"></div>
 
     <!-- CONVITES RECEBIDOS -->
@@ -874,7 +882,7 @@ HTML_PAGE = """<!doctype html>
         <div id="draft-container" class="draft-roster-box" style="display:none;"></div>
 
         <div class="queue-bar">
-          <button class="btn-x" title="Cancelar fila" onclick="sendCmd({type:'fila_sair'})">✕</button>
+          <button id="btn-cancel-queue" class="btn-x" title="Cancelar fila" onclick="sendCmd({type:'fila_sair'})">✕</button>
           <button id="btn-main-queue" class="btn-main-queue" onclick="cliqueBotaoFila()">ENCONTRAR PARTIDA</button>
         </div>
       </div>
@@ -976,7 +984,8 @@ HTML_PAGE = """<!doctype html>
       lobby_ativo: false, is_leader: true, modo_jogo: "dinamico",
       modos_disponiveis: [], slots: [], priority_positions: [],
       colegas: [], amigos_online: [], conflitos: [], elenco_time: [],
-      convites_recebidos: []
+      convites_recebidos: [], em_partida: false, gameflow_phase: "None",
+      mostrar_btn_pronto: true
     };
     let presets = {};
     let runasConfig = {};
@@ -1089,7 +1098,7 @@ HTML_PAGE = """<!doctype html>
       return k ? k.toUpperCase() : (cid > 0 ? `ID ${cid}` : "VAZIO");
     }
 
-function formatarNomeDDragon(nome) {
+    function formatarNomeDDragon(nome) {
       if (!nome || nome.startsWith("ID ") || nome === "VAZIO") return "";
       const key = nome.toLowerCase().replace(/[^a-z0-9]/g, "");
       if (key === "locke") return "";
@@ -1122,6 +1131,19 @@ function formatarNomeDDragon(nome) {
     }
 
     function renderLobby() {
+      // Banner de partida em andamento
+      const matchBanner = document.getElementById("match-status-banner");
+      if (state.em_partida) {
+        const faseTxt = state.gameflow_phase && state.gameflow_phase !== "None"
+          ? ` (${state.gameflow_phase})`
+          : "";
+        matchBanner.style.display = "block";
+        matchBanner.textContent = `Partida em andamento${faseTxt}`;
+      } else {
+        matchBanner.style.display = "none";
+        matchBanner.textContent = "";
+      }
+
       // Convites recebidos
       const invBox = document.getElementById("invites-box");
       const convites = state.convites_recebidos || [];
@@ -1155,8 +1177,21 @@ function formatarNomeDDragon(nome) {
       }
 
       const btnQ = document.getElementById("btn-main-queue");
-      btnQ.textContent = state.is_leader ? "ENCONTRAR PARTIDA" : "PRONTO";
-      btnQ.disabled = !!state.acao_bloqueada;
+      const btnCancel = document.getElementById("btn-cancel-queue");
+      const esconderProntoMembroDinamico = state.modo_jogo === "dinamico" && !state.is_leader;
+      const mostrarPronto = typeof state.mostrar_btn_pronto === "boolean"
+        ? state.mostrar_btn_pronto
+        : !esconderProntoMembroDinamico;
+
+      if (!state.is_leader && !mostrarPronto) {
+        btnQ.style.display = "none";
+        if (btnCancel) btnCancel.style.display = "none";
+      } else {
+        btnQ.style.display = "block";
+        if (btnCancel) btnCancel.style.display = state.is_leader ? "inline-flex" : "none";
+        btnQ.textContent = state.is_leader ? "ENCONTRAR PARTIDA" : "PRONTO";
+        btnQ.disabled = !!state.acao_bloqueada;
+      }
 
       const slotsEl = document.getElementById("slots-container");
       const draftEl = document.getElementById("draft-container");
@@ -1280,7 +1315,7 @@ function formatarNomeDDragon(nome) {
       setTimeout(() => search.focus(), 80);
     }
 
-function filtrarChamps(termo) {
+    function filtrarChamps(termo) {
       const q = (termo || "").trim().toLowerCase();
       const keys = Object.keys(presets)
         .filter(k => k.toLowerCase().includes(q))
