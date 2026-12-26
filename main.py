@@ -197,13 +197,9 @@ init_db()
 # ==============================
 # ESTADO EM MEMÓRIA (100 simultâneos)
 # ==============================
-# token -> {"user_id": int, "username": str, "expira_em": float}
 sessoes_ativas: Dict[str, dict] = {}
-# user_id -> set of WebSocket (celular/PC)
 ws_browsers: Dict[int, Set[WebSocket]] = {}
-# user_id -> WebSocket (agente_lol.py)
 ws_agentes: Dict[int, WebSocket] = {}
-# user_id -> último snapshot enviado pelo agente
 estados_usuarios: Dict[int, dict] = {}
 
 
@@ -221,7 +217,6 @@ def contar_usuarios_online_unicos() -> int:
 
 def criar_sessao(user_id: int, username: str) -> str:
     limpar_sessoes_expiradas()
-    # Permite o mesmo usuário abrir no celular + PC + agente sem gastar vaga extra
     usuarios_online = {info["user_id"] for info in sessoes_ativas.values()}
     if user_id not in usuarios_online and len(usuarios_online) >= MAX_USUARIOS_SIMULTANEOS:
         raise HTTPException(
@@ -429,7 +424,6 @@ async def websocket_browser(ws: WebSocket):
     user_id = sessao["user_id"]
     ws_browsers.setdefault(user_id, set()).add(ws)
 
-    # Envia estado inicial imediato
     agente_online = user_id in ws_agentes
     await ws.send_text(
         json.dumps({"type": "agent_status", "online": agente_online})
@@ -445,7 +439,6 @@ async def websocket_browser(ws: WebSocket):
             cmd = json.loads(raw)
             cmd_type = cmd.get("type")
 
-            # Comandos de leitura/gravação direta no SQLite do usuário
             if cmd_type == "get_presets":
                 await ws.send_text(json.dumps({
                     "type": "presets_data",
@@ -467,7 +460,6 @@ async def websocket_browser(ws: WebSocket):
                 await ws.send_text(json.dumps({"type": "banner", "msg": "Runas salvas na sua conta."}))
                 continue
 
-            # Demais comandos vão para o agente do PC
             agente = ws_agentes.get(user_id)
             if not agente:
                 await ws.send_text(
@@ -565,9 +557,7 @@ HTML_PAGE = """<!doctype html>
       color: #fff; margin-bottom: 10px; font-size: 0.95rem;
     }
     .auth-box { max-width: 420px; margin: 48px auto; }
-    .auth-tabs {
-      display: flex; gap: 8px; margin-bottom: 14px;
-    }
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
     .auth-tab {
       flex: 1; padding: 10px; border-radius: 10px; font-weight: 800;
       border: 1px solid var(--border); background: #0c1017; color: var(--muted);
@@ -576,12 +566,8 @@ HTML_PAGE = """<!doctype html>
     .auth-tab.active {
       border-color: var(--gold); color: var(--gold-bright); background: var(--panel-2);
     }
-    .pass-wrap {
-      position: relative; margin-bottom: 10px;
-    }
-    .pass-wrap input {
-      margin-bottom: 0; padding-right: 44px;
-    }
+    .pass-wrap { position: relative; margin-bottom: 10px; }
+    .pass-wrap input { margin-bottom: 0; padding-right: 44px; }
     .btn-eye {
       position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
       padding: 6px 8px; border: none; background: transparent;
@@ -811,9 +797,17 @@ HTML_PAGE = """<!doctype html>
         const card = document.createElement("div");
         card.className = "slot-card";
         const rotaAtual = (sl.positionPreference || "ROTA").toUpperCase();
+        const imgUrl = sl.championId
+          ? `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/${sl.championId}.png`
+          : "";
         card.innerHTML = `
-          <div class="slot-title">Slot ${idx} · Champ ID: ${sl.championId || "--"}</div>
-          <div class="slot-meta">Rota: ${rotaAtual} | Spells: ${sl.spell1 || "-"} / ${sl.spell2 || "-"}</div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${imgUrl ? `<img src="${imgUrl}" style="width:46px;height:46px;border-radius:10px;border:1px solid var(--gold);object-fit:cover;" onerror="this.style.display='none'" />` : ""}
+            <div>
+              <div class="slot-title">Slot ${idx} · Champ ID: ${sl.championId || "--"}</div>
+              <div class="slot-meta">Rota: ${rotaAtual} | Spells: ${sl.spell1 || "-"} / ${sl.spell2 || "-"}</div>
+            </div>
+          </div>
           <div class="tag-row">
             ${POSICOES.map(r => `
               <span class="chip ${r === rotaAtual ? 'active' : ''}"
