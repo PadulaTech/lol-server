@@ -130,7 +130,6 @@ def db_criar_usuario(username: str, pin: str):
         )
         uid = cur.lastrowid
 
-        # Popula presets e runas padrão UMA ÚNICA VEZ na criação da conta
         cur.execute(
             "INSERT INTO user_presets (user_id, data, updated_at) VALUES (?, ?, ?)",
             (uid, json.dumps(DEFAULT_PRESETS_DATA, ensure_ascii=False), agora),
@@ -195,7 +194,7 @@ init_db()
 
 
 # ==============================
-# ESTADO EM MEMÓRIA (100 simultâneos)
+# ESTADO EM MEMÓRIA
 # ==============================
 sessoes_ativas: Dict[str, dict] = {}
 ws_browsers: Dict[int, Set[WebSocket]] = {}
@@ -272,16 +271,13 @@ async def broadcast_para_browsers(user_id: int, payload: dict):
 
 
 # ==============================
-# MODELOS DE ENTRADA
+# MODELOS E ROTAS HTTP
 # ==============================
 class AuthPayload(BaseModel):
     username: str
     pin: str
 
 
-# ==============================
-# ROTAS DE AUTENTICAÇÃO
-# ==============================
 @app.post("/api/auth/register")
 def api_register(body: AuthPayload):
     username = body.username.strip().lower()
@@ -330,9 +326,6 @@ def api_health():
     }
 
 
-# ==============================
-# ROTAS DE PRESETS E RUNAS (ISOLADOS POR USUÁRIO)
-# ==============================
 @app.get("/api/presets")
 def api_get_presets(request: Request):
     sessao = extrair_sessao_request(request)
@@ -360,7 +353,7 @@ def api_save_runas(request: Request, payload: dict = Body(...)):
 
 
 # ==============================
-# WEBSOCKET: AGENTE DO PC
+# WEBSOCKETS
 # ==============================
 @app.websocket("/ws/agente")
 async def websocket_agente(ws: WebSocket):
@@ -374,10 +367,7 @@ async def websocket_agente(ws: WebSocket):
 
     user_id = sessao["user_id"]
     ws_agentes[user_id] = ws
-
-    await broadcast_para_browsers(
-        user_id, {"type": "agent_status", "online": True}
-    )
+    await broadcast_para_browsers(user_id, {"type": "agent_status", "online": True})
 
     try:
         while True:
@@ -389,13 +379,9 @@ async def websocket_agente(ws: WebSocket):
                 estado = data.get("payload", {})
                 estado["agente_online"] = True
                 estados_usuarios[user_id] = estado
-                await broadcast_para_browsers(
-                    user_id, {"type": "state", "payload": estado}
-                )
+                await broadcast_para_browsers(user_id, {"type": "state", "payload": estado})
             elif msg_type == "ack":
-                await broadcast_para_browsers(
-                    user_id, {"type": "banner", "msg": data.get("msg", "Comando executado.")}
-                )
+                await broadcast_para_browsers(user_id, {"type": "banner", "msg": data.get("msg", "Comando executado.")})
     except WebSocketDisconnect:
         pass
     except Exception:
@@ -403,14 +389,9 @@ async def websocket_agente(ws: WebSocket):
     finally:
         if ws_agentes.get(user_id) is ws:
             ws_agentes.pop(user_id, None)
-        await broadcast_para_browsers(
-            user_id, {"type": "agent_status", "online": False}
-        )
+        await broadcast_para_browsers(user_id, {"type": "agent_status", "online": False})
 
 
-# ==============================
-# WEBSOCKET: BROWSER (CELULAR / PC)
-# ==============================
 @app.websocket("/ws/browser")
 async def websocket_browser(ws: WebSocket):
     await ws.accept()
@@ -425,13 +406,9 @@ async def websocket_browser(ws: WebSocket):
     ws_browsers.setdefault(user_id, set()).add(ws)
 
     agente_online = user_id in ws_agentes
-    await ws.send_text(
-        json.dumps({"type": "agent_status", "online": agente_online})
-    )
+    await ws.send_text(json.dumps({"type": "agent_status", "online": agente_online}))
     if user_id in estados_usuarios:
-        await ws.send_text(
-            json.dumps({"type": "state", "payload": estados_usuarios[user_id]})
-        )
+        await ws.send_text(json.dumps({"type": "state", "payload": estados_usuarios[user_id]}))
 
     try:
         while True:
@@ -440,20 +417,14 @@ async def websocket_browser(ws: WebSocket):
             cmd_type = cmd.get("type")
 
             if cmd_type == "get_presets":
-                await ws.send_text(json.dumps({
-                    "type": "presets_data",
-                    "data": db_get_user_json("user_presets", user_id),
-                }))
+                await ws.send_text(json.dumps({"type": "presets_data", "data": db_get_user_json("user_presets", user_id)}))
                 continue
             if cmd_type == "save_presets":
                 db_save_user_json("user_presets", user_id, cmd.get("data", {}))
                 await ws.send_text(json.dumps({"type": "banner", "msg": "Presets salvos na sua conta."}))
                 continue
             if cmd_type == "get_runas":
-                await ws.send_text(json.dumps({
-                    "type": "runas_data",
-                    "data": db_get_user_json("user_runas", user_id),
-                }))
+                await ws.send_text(json.dumps({"type": "runas_data", "data": db_get_user_json("user_runas", user_id)}))
                 continue
             if cmd_type == "save_runas":
                 db_save_user_json("user_runas", user_id, cmd.get("data", {}))
@@ -462,12 +433,10 @@ async def websocket_browser(ws: WebSocket):
 
             agente = ws_agentes.get(user_id)
             if not agente:
-                await ws.send_text(
-                    json.dumps({
-                        "type": "banner",
-                        "msg": "Agente do PC desconectado. Rode o agente_lol.py na sua máquina.",
-                    })
-                )
+                await ws.send_text(json.dumps({
+                    "type": "banner",
+                    "msg": "Agente do PC desconectado. Rode o agente_lol.py na sua máquina.",
+                }))
                 continue
 
             await agente.send_text(json.dumps(cmd))
@@ -481,7 +450,7 @@ async def websocket_browser(ws: WebSocket):
 
 
 # ==============================
-# FRONTEND RESPONSIVO (CELULAR + PC)
+# FRONTEND COMPLETO (SPLASH + MODAIS)
 # ==============================
 HTML_PAGE = """<!doctype html>
 <html lang="pt-BR">
@@ -529,26 +498,67 @@ HTML_PAGE = """<!doctype html>
     }
     .card {
       background: linear-gradient(180deg, rgba(24,34,48,0.92) 0%, rgba(12,17,24,0.96) 100%);
-      border: 1px solid var(--gold); border-radius: 16px; padding: 16px;
+      border: 1px solid var(--gold); border-radius: 16px; padding: 14px;
       box-shadow: 0 12px 28px rgba(0,0,0,0.5); margin-bottom: 14px;
     }
     .slots-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .slot-card {
       background: #0d1219; border: 1px solid #39485e; border-radius: 12px;
-      padding: 12px; display: flex; flex-direction: column; gap: 8px;
+      overflow: hidden; display: flex; flex-direction: column;
     }
-    .slot-title { font-weight: 800; color: var(--gold-bright); font-size: 0.9rem; }
-    .slot-meta { font-size: 0.82rem; color: var(--muted); }
-    .btn-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .champ-banner {
+      position: relative; height: 145px; background: #141c27; cursor: pointer; overflow: hidden;
+    }
+    .champ-banner img {
+      width: 100%; height: 100%; object-fit: cover; object-position: top center;
+      transition: transform 0.2s;
+    }
+    .champ-banner:hover img { transform: scale(1.04); }
+    .champ-grad {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(9,13,18,0.95) 0%, rgba(9,13,18,0.15) 60%, transparent 100%);
+    }
+    .champ-name {
+      position: absolute; left: 10px; bottom: 8px; right: 10px;
+      font-weight: 800; font-size: 0.95rem; letter-spacing: 0.6px;
+      color: var(--gold-bright); text-transform: uppercase;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+    }
+    .slot-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .rota-btn {
+      width: 100%; padding: 8px; border-radius: 8px; font-weight: 800; font-size: 0.82rem;
+      background: #131b26; border: 1px solid #2e3f57; color: var(--gold-bright);
+      cursor: pointer; text-align: center;
+    }
+    .spells-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .spell-btn {
+      background: #131b26; border: 1px solid #2e3f57; border-radius: 10px;
+      padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+      cursor: pointer; color: var(--text); font-size: 0.76rem; font-weight: 700;
+    }
+    .spell-btn img { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--gold); }
+    .rune-btn {
+      background: #131b26; border: 1px solid #2e3f57; border-radius: 10px;
+      padding: 8px 10px; display: flex; align-items: center; gap: 10px;
+      cursor: pointer; color: var(--text); text-align: left;
+    }
+    .rune-icons { display: flex; align-items: center; }
+    .rune-icons img { width: 26px; height: 26px; }
+    .rune-icons img:last-child { width: 20px; height: 20px; margin-left: -6px; margin-top: 10px; }
+    .rune-text { font-size: 0.78rem; line-height: 1.25; }
+    .rune-text strong { display: block; color: var(--gold-bright); }
+    .rune-text span { color: var(--muted); }
+    .btn-row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
     button {
-      border-radius: 10px; padding: 12px 16px; font-weight: 800; cursor: pointer;
+      border-radius: 10px; padding: 12px 14px; font-weight: 800; cursor: pointer;
       border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
     .btn-primary {
       flex: 1; background: linear-gradient(180deg, #1a7f9c 0%, #0d4b61 100%);
       border: 2px solid var(--blue); color: #fff; text-transform: uppercase;
     }
+    .btn-circle { width: 46px; padding: 0; border-radius: 50%; font-size: 1.1rem; }
     .btn-accept { background: #15803d; border: none; color: #fff; flex: 1; }
     .btn-decline { background: #b83232; border: none; color: #fff; flex: 1; }
     input {
@@ -563,9 +573,7 @@ HTML_PAGE = """<!doctype html>
       border: 1px solid var(--border); background: #0c1017; color: var(--muted);
       cursor: pointer; font-size: 0.88rem;
     }
-    .auth-tab.active {
-      border-color: var(--gold); color: var(--gold-bright); background: var(--panel-2);
-    }
+    .auth-tab.active { border-color: var(--gold); color: var(--gold-bright); background: var(--panel-2); }
     .pass-wrap { position: relative; margin-bottom: 10px; }
     .pass-wrap input { margin-bottom: 0; padding-right: 44px; }
     .btn-eye {
@@ -573,20 +581,45 @@ HTML_PAGE = """<!doctype html>
       padding: 6px 8px; border: none; background: transparent;
       color: var(--muted); font-size: 1rem; cursor: pointer;
     }
-    .btn-eye:hover { color: var(--gold-bright); }
     .hidden { display: none !important; }
-    .tag-row { display: flex; gap: 6px; flex-wrap: wrap; }
-    .chip {
-      padding: 6px 10px; border-radius: 8px; background: #131b26;
-      border: 1px solid #2e3f57; color: var(--text); font-size: 0.78rem; cursor: pointer;
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 999; padding: 14px;
     }
-    .chip.active { border-color: var(--gold); color: var(--gold-bright); }
+    .modal-box {
+      background: var(--panel); border: 1px solid var(--gold);
+      border-radius: 14px; width: 100%; max-width: 500px; max-height: 82vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 800; color: var(--gold-bright);
+    }
+    .modal-body { padding: 12px; overflow-y: auto; }
+    .champ-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    }
+    .champ-item {
+      background: #0d1219; border: 1px solid #2e3f57; border-radius: 8px;
+      padding: 6px 4px; text-align: center; cursor: pointer; font-size: 0.72rem;
+    }
+    .champ-item img { width: 48px; height: 48px; border-radius: 8px; display: block; margin: 0 auto 4px; }
+    .list-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .list-item {
+      background: #0d1219; border: 1px solid #2e3f57; border-radius: 10px;
+      padding: 10px; display: flex; align-items: center; gap: 10px; cursor: pointer;
+      font-weight: 700; font-size: 0.85rem;
+    }
+    .list-item img { width: 32px; height: 32px; border-radius: 6px; }
 
     @media (min-width: 768px) {
-      body { max-width: 920px; padding: 28px 24px 48px; }
-      .card { padding: 22px; }
-      .slots-wrap { gap: 18px; }
-      .slot-card { padding: 16px; }
+      body { max-width: 900px; padding: 26px 24px 48px; }
+      .champ-banner { height: 210px; }
+      .champ-grid { grid-template-columns: repeat(5, 1fr); }
     }
   </style>
 </head>
@@ -596,24 +629,19 @@ HTML_PAGE = """<!doctype html>
     <p style="color:var(--muted);font-size:0.9rem;margin-top:0;">
       Entre com sua conta ou crie uma nova (limite: 1.000 contas / 100 online).
     </p>
-
     <div class="auth-tabs">
       <button id="tab-login" type="button" class="auth-tab active" onclick="mudarModoAuth('login')">Entrar</button>
       <button id="tab-register" type="button" class="auth-tab" onclick="mudarModoAuth('register')">Criar Conta</button>
     </div>
-
     <input id="auth-user" type="text" placeholder="Usuário (ex: padula)" maxlength="24" />
-
     <div class="pass-wrap">
       <input id="auth-pin" type="password" placeholder="PIN / Senha" maxlength="32" />
-      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin', this)" title="Mostrar/ocultar senha">👁️</button>
+      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin', this)">👁️</button>
     </div>
-
     <div id="wrap-pin-confirm" class="pass-wrap hidden">
       <input id="auth-pin-confirm" type="password" placeholder="Confirmar PIN / Senha" maxlength="32" />
-      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin-confirm', this)" title="Mostrar/ocultar senha">👁️</button>
+      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin-confirm', this)">👁️</button>
     </div>
-
     <div id="auth-err" style="color:#fca5a5;font-size:0.84rem;margin-bottom:8px;"></div>
     <div class="btn-row">
       <button id="btn-auth-submit" class="btn-primary" onclick="autenticar()">Entrar</button>
@@ -642,8 +670,8 @@ HTML_PAGE = """<!doctype html>
 
       <div id="slots-wrap" class="slots-wrap"></div>
 
-      <div class="btn-row">
-        <button onclick="enviarCmd({type:'fila_sair'})">✕ Cancelar</button>
+      <div class="btn-row" style="align-items:center;">
+        <button class="btn-circle" onclick="enviarCmd({type:'fila_sair'})" title="Cancelar fila">✕</button>
         <button id="btn-main" class="btn-primary" onclick="enviarCmd({type:'fila_entrar'})">
           Encontrar Partida
         </button>
@@ -651,19 +679,79 @@ HTML_PAGE = """<!doctype html>
 
       <div class="btn-row">
         <button id="btn-auto" style="flex:1;" onclick="alternarAutoAccept()">Auto-Aceitar: OFF</button>
-        <button class="btn-accept" onclick="enviarCmd({type:'ready_check', action:'accept'})">Aceitar</button>
-        <button class="btn-decline" onclick="enviarCmd({type:'ready_check', action:'decline'})">Recusar</button>
+        <button style="flex:1;" onclick="enviarCmd({type:'jogar_novamente'})">Jogar Novamente</button>
       </div>
     </div>
   </div>
 
+  <!-- MODAL GENÉRICO -->
+  <div id="modal-bg" class="modal-bg hidden" onclick="fecharModal(event)">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <span id="modal-title">Selecionar</span>
+        <button style="padding:4px 10px;font-size:0.8rem;" onclick="fecharModal()">✕</button>
+      </div>
+      <div id="modal-search-wrap" style="padding:10px 12px 0;" class="hidden">
+        <input id="modal-search" type="text" placeholder="Buscar campeão..." oninput="filtrarChamps()" style="margin-bottom:0;" />
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
   <script>
+    const DDRAGON = "https://ddragon.leagueoflegends.com/cdn/15.24.1";
     const POSICOES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"];
+    const SPELLS = [
+      {id: 4,  name: "Flash",       img: `${DDRAGON}/img/spell/SummonerFlash.png`},
+      {id: 14, name: "Incendiar",   img: `${DDRAGON}/img/spell/SummonerDot.png`},
+      {id: 12, name: "Teleporte",   img: `${DDRAGON}/img/spell/SummonerTeleport.png`},
+      {id: 11, name: "Golpear",     img: `${DDRAGON}/img/spell/SummonerSmite.png`},
+      {id: 7,  name: "Curar",       img: `${DDRAGON}/img/spell/SummonerHeal.png`},
+      {id: 6,  name: "Fantasma",    img: `${DDRAGON}/img/spell/SummonerHaste.png`},
+      {id: 3,  name: "Exaustão",    img: `${DDRAGON}/img/spell/SummonerExhaust.png`},
+      {id: 21, name: "Barreira",    img: `${DDRAGON}/img/spell/SummonerBarrier.png`},
+      {id: 1,  name: "Purificar",   img: `${DDRAGON}/img/spell/SummonerBoost.png`},
+    ];
+    const STYLE_INFO = {
+      8000: {name: "Precisão",     icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png"},
+      8100: {name: "Dominação",    icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png"},
+      8200: {name: "Feitiçaria",   icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7202_Sorcery.png"},
+      8300: {name: "Inspiração",   icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7203_Whimsy.png"},
+      8400: {name: "Determinação", icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7204_Resolve.png"},
+    };
+
+    let champById = {};
+    let champList = [];
+    let userRunas = {};
     let token = localStorage.getItem("lol_remote_token") || "";
     let username = localStorage.getItem("lol_remote_user") || "";
     let ws = null;
     let autoAccept = false;
     let modoAuth = "login";
+    let ultimoState = null;
+    let champModalSlot = 0;
+
+    async function carregarDDragon() {
+      try {
+        const res = await fetch(`${DDRAGON}/data/pt_BR/champion.json`);
+        const json = await res.json();
+        champList = Object.values(json.data).sort((a,b) => a.name.localeCompare(b.name));
+        champList.forEach(c => { champById[Number(c.key)] = c; });
+        if (ultimoState) renderEstado(ultimoState);
+      } catch (e) {}
+    }
+    carregarDDragon();
+
+    function spellInfo(id) {
+      return SPELLS.find(s => s.id === Number(id)) || {id, name: String(id || "-"), img: ""};
+    }
+
+    function parsePerks(perksStr) {
+      try {
+        const p = typeof perksStr === "string" ? JSON.parse(perksStr || "{}") : (perksStr || {});
+        return {primary: p.primaryStyle || p.selectedPerkIds?.[0] || 0, sub: p.subStyle || 0};
+      } catch (e) { return {primary: 0, sub: 0}; }
+    }
 
     function mudarModoAuth(modo) {
       modoAuth = modo;
@@ -676,13 +764,8 @@ HTML_PAGE = """<!doctype html>
 
     function toggleVisibilidade(inputId, btn) {
       const inp = document.getElementById(inputId);
-      if (inp.type === "password") {
-        inp.type = "text";
-        btn.textContent = "🙈";
-      } else {
-        inp.type = "password";
-        btn.textContent = "👁️";
-      }
+      inp.type = inp.type === "password" ? "text" : "password";
+      btn.textContent = inp.type === "password" ? "👁️" : "🙈";
     }
 
     function mostrarApp() {
@@ -707,12 +790,10 @@ HTML_PAGE = """<!doctype html>
       const p2 = document.getElementById("auth-pin-confirm").value.trim();
       const err = document.getElementById("auth-err");
       err.textContent = "";
-
       if (modoAuth === "register" && p !== p2) {
         err.textContent = "As senhas não coincidem.";
         return;
       }
-
       try {
         const res = await fetch(`/api/auth/${modoAuth}`, {
           method: "POST",
@@ -720,18 +801,12 @@ HTML_PAGE = """<!doctype html>
           body: JSON.stringify({username: u, pin: p})
         });
         const data = await res.json();
-        if (!res.ok) {
-          err.textContent = data.detail || "Falha na autenticação.";
-          return;
-        }
-        token = data.token;
-        username = data.username;
+        if (!res.ok) { err.textContent = data.detail || "Falha na autenticação."; return; }
+        token = data.token; username = data.username;
         localStorage.setItem("lol_remote_token", token);
         localStorage.setItem("lol_remote_user", username);
         mostrarApp();
-      } catch (e) {
-        err.textContent = "Erro de conexão com o servidor.";
-      }
+      } catch (e) { err.textContent = "Erro de conexão com o servidor."; }
     }
 
     function conectarWS() {
@@ -739,22 +814,15 @@ HTML_PAGE = """<!doctype html>
       ws = new WebSocket(`${proto}://${location.host}/ws/browser?token=${encodeURIComponent(token)}`);
       ws.onopen = () => {
         document.getElementById("banner").textContent = "Conectado à VM. Aguardando agente do PC...";
+        ws.send(JSON.stringify({type: "get_runas"}));
       };
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "error") {
-          sair();
-          return;
-        }
-        if (msg.type === "agent_status") {
-          setAgenteStatus(msg.online);
-        }
-        if (msg.type === "banner") {
-          document.getElementById("banner").textContent = msg.msg;
-        }
-        if (msg.type === "state") {
-          renderEstado(msg.payload);
-        }
+        if (msg.type === "error") { sair(); return; }
+        if (msg.type === "agent_status") setAgenteStatus(msg.online);
+        if (msg.type === "banner") document.getElementById("banner").textContent = msg.msg;
+        if (msg.type === "runas_data") userRunas = msg.data || {};
+        if (msg.type === "state") { ultimoState = msg.payload; renderEstado(msg.payload); }
       };
       ws.onclose = () => {
         setAgenteStatus(false);
@@ -768,10 +836,7 @@ HTML_PAGE = """<!doctype html>
     }
 
     function enviarCmd(obj) {
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        document.getElementById("banner").textContent = "WebSocket desconectado.";
-        return;
-      }
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify(obj));
     }
 
@@ -786,7 +851,6 @@ HTML_PAGE = """<!doctype html>
       document.getElementById("lbl-lobby").textContent = st.lobby_ativo
         ? (st.is_leader ? "Líder do Grupo" : "Membro")
         : "Sem Lobby";
-
       autoAccept = Boolean(st.auto_accept_enabled);
       document.getElementById("btn-auto").textContent = "Auto-Aceitar: " + (autoAccept ? "ON" : "OFF");
 
@@ -794,29 +858,114 @@ HTML_PAGE = """<!doctype html>
       wrap.innerHTML = "";
       const slots = (st.slots && st.slots.length) ? st.slots : [{}, {}];
       slots.slice(0, 2).forEach((sl, idx) => {
+        const ch = champById[Number(sl.championId)] || null;
+        const champName = ch ? ch.name : (sl.championId ? `Champ #${sl.championId}` : "Escolher");
+        const splash = ch
+          ? `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${ch.id}_0.jpg`
+          : "";
+        const rota = (sl.positionPreference || "UNSELECTED").toUpperCase();
+        const s1 = spellInfo(sl.spell1);
+        const s2 = spellInfo(sl.spell2);
+        const pk = parsePerks(sl.perks);
+        const st1 = STYLE_INFO[pk.primary] || {name: "Runas", icon: ""};
+        const st2 = STYLE_INFO[pk.sub] || {name: "Clique p/ trocar", icon: ""};
+
         const card = document.createElement("div");
         card.className = "slot-card";
-        const rotaAtual = (sl.positionPreference || "ROTA").toUpperCase();
-        const imgUrl = sl.championId
-          ? `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/${sl.championId}.png`
-          : "";
         card.innerHTML = `
-          <div style="display:flex;align-items:center;gap:10px;">
-            ${imgUrl ? `<img src="${imgUrl}" style="width:46px;height:46px;border-radius:10px;border:1px solid var(--gold);object-fit:cover;" onerror="this.style.display='none'" />` : ""}
-            <div>
-              <div class="slot-title">Slot ${idx} · Champ ID: ${sl.championId || "--"}</div>
-              <div class="slot-meta">Rota: ${rotaAtual} | Spells: ${sl.spell1 || "-"} / ${sl.spell2 || "-"}</div>
-            </div>
+          <div class="champ-banner" onclick="abrirModalChamp(${idx})">
+            ${splash ? `<img src="${splash}" alt="${champName}" />` : ""}
+            <div class="champ-grad"></div>
+            <div class="champ-name">${champName}</div>
           </div>
-          <div class="tag-row">
-            ${POSICOES.map(r => `
-              <span class="chip ${r === rotaAtual ? 'active' : ''}"
-                onclick="enviarCmd({type:'trocar_rota', slot:${idx}, rota:'${r}'})">${r}</span>
-            `).join("")}
+          <div class="slot-body">
+            <button class="rota-btn" onclick="abrirModalRota(${idx})">${rota}</button>
+            <div class="spells-row">
+              <button class="spell-btn" onclick="abrirModalSpell(${idx}, 1)">
+                ${s1.img ? `<img src="${s1.img}" />` : ""}
+                <span>${s1.name}</span>
+              </button>
+              <button class="spell-btn" onclick="abrirModalSpell(${idx}, 2)">
+                ${s2.img ? `<img src="${s2.img}" />` : ""}
+                <span>${s2.name}</span>
+              </button>
+            </div>
+            <button class="rune-btn" onclick="abrirModalRuna(${idx})">
+              <div class="rune-icons">
+                ${st1.icon ? `<img src="${st1.icon}" />` : ""}
+                ${st2.icon ? `<img src="${st2.icon}" />` : ""}
+              </div>
+              <div class="rune-text">
+                <strong>${st1.name}</strong>
+                <span>${st2.name}</span>
+              </div>
+            </button>
           </div>
         `;
         wrap.appendChild(card);
       });
+    }
+
+    function fecharModal(ev) {
+      if (ev && ev.target.id !== "modal-bg") return;
+      document.getElementById("modal-bg").classList.add("hidden");
+    }
+
+    function abrirModalChamp(slotIdx) {
+      champModalSlot = slotIdx;
+      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Escolher Campeão`;
+      document.getElementById("modal-search-wrap").classList.remove("hidden");
+      document.getElementById("modal-search").value = "";
+      filtrarChamps();
+      document.getElementById("modal-bg").classList.remove("hidden");
+    }
+
+    function filtrarChamps() {
+      const q = document.getElementById("modal-search").value.toLowerCase().trim();
+      const body = document.getElementById("modal-body");
+      const lista = champList.filter(c => c.name.toLowerCase().includes(q));
+      body.innerHTML = `<div class="champ-grid">${lista.map(c => `
+        <div class="champ-item" onclick="enviarCmd({type:'trocar_campeao', slot:${champModalSlot}, championId:${c.key}}); fecharModal();">
+          <img src="${DDRAGON}/img/champion/${c.image.full}" />
+          <div>${c.name}</div>
+        </div>
+      `).join("")}</div>`;
+    }
+
+    function abrirModalRota(slotIdx) {
+      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Escolher Rota`;
+      document.getElementById("modal-search-wrap").classList.add("hidden");
+      document.getElementById("modal-body").innerHTML = `<div class="list-grid">${POSICOES.map(r => `
+        <div class="list-item" onclick="enviarCmd({type:'trocar_rota', slot:${slotIdx}, rota:'${r}'}); fecharModal();">${r}</div>
+      `).join("")}</div>`;
+      document.getElementById("modal-bg").classList.remove("hidden");
+    }
+
+    function abrirModalSpell(slotIdx, which) {
+      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Feitiço ${which}`;
+      document.getElementById("modal-search-wrap").classList.add("hidden");
+      document.getElementById("modal-body").innerHTML = `<div class="list-grid">${SPELLS.map(s => `
+        <div class="list-item" onclick="enviarCmd({type:'trocar_spell', slot:${slotIdx}, spell_slot:${which}, spellId:${s.id}}); fecharModal();">
+          <img src="${s.img}" /><span>${s.name}</span>
+        </div>
+      `).join("")}</div>`;
+      document.getElementById("modal-bg").classList.remove("hidden");
+    }
+
+    function abrirModalRuna(slotIdx) {
+      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Runas Salvas`;
+      document.getElementById("modal-search-wrap").classList.add("hidden");
+      const chaves = Object.keys(userRunas || {});
+      if (!chaves.length) {
+        document.getElementById("modal-body").innerHTML = `<p style="color:var(--muted);">Nenhuma runa salva em runas_slots.json.</p>`;
+      } else {
+        document.getElementById("modal-body").innerHTML = `<div class="list-grid">${chaves.map(k => {
+          const item = userRunas[k];
+          const label = item.name || `Runa ${k}`;
+          return `<div class="list-item" onclick='enviarCmd({type:"trocar_runa", slot:${slotIdx}, perks:${JSON.stringify(JSON.stringify(item))}}); fecharModal();'>${label}</div>`;
+        }).join("")}</div>`;
+      }
+      document.getElementById("modal-bg").classList.remove("hidden");
     }
 
     if (token) mostrarApp();
