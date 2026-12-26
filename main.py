@@ -632,7 +632,7 @@ async def websocket_browser(ws: WebSocket):
 # ==============================
 # FRONTEND COMPLETO
 # ==============================
-HTML_PAGE = """<!doctype html>
+HTML_PAGE = r"""<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -936,6 +936,7 @@ HTML_PAGE = """<!doctype html>
 
         <div id="slots-container" class="slots-wrap"></div>
         <div id="draft-container" class="draft-roster-box" style="display:none;"></div>
+        <div id="draft-controls-box" style="display:none; margin-top:10px;"></div>
 
         <div class="queue-bar">
           <button id="btn-cancel-queue" class="btn-x" title="Cancelar fila" onclick="sendCmd({type:'fila_sair'})">✕</button>
@@ -1366,6 +1367,17 @@ HTML_PAGE = """<!doctype html>
 
       renderChampSelect();
 
+      // Esconde tudo do lobby (líder, rotas, slots, colegas) quando estiver em partida / Champ Select
+      const lobbyStage = document.querySelector(".lobby-stage");
+      const cBox = document.getElementById("colegas-box");
+      if (state.em_partida) {
+        if (lobbyStage) lobbyStage.style.display = "none";
+        if (cBox) cBox.style.display = "none";
+        return;
+      } else {
+        if (lobbyStage) lobbyStage.style.display = "block";
+      }
+
       // Convites recebidos
       const invBox = document.getElementById("invites-box");
       const convites = state.convites_recebidos || [];
@@ -1417,6 +1429,8 @@ HTML_PAGE = """<!doctype html>
 
       const slotsEl = document.getElementById("slots-container");
       const draftEl = document.getElementById("draft-container");
+      const draftCtrlEl = document.getElementById("draft-controls-box");
+
       if (state.modo_jogo !== "dinamico" && state.lobby_ativo) {
         slotsEl.style.display = "none";
         draftEl.style.display = "flex";
@@ -1431,9 +1445,44 @@ HTML_PAGE = """<!doctype html>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">${lanesHtml}</div>
           </div>`;
         }).join("");
+
+        const [primDraft] = obterLanesAtuaisDraft();
+        const slotRef = (state.slots && state.slots[0]) || {};
+        const sp1Id = slotRef.spell1 || 4;
+        const sp2Id = slotRef.spell2 || 12;
+        const sp1 = SPELLS[sp1Id] || SPELLS[4];
+        const sp2 = SPELLS[sp2Id] || SPELLS[12];
+        const rCfg = runasConfig["slot_0"] || {};
+        const pInfo = (runasCatalogo.perkInfo || {})[(rCfg.selectedPerkIds || [])[0]] || {};
+        const sStyle = (runasCatalogo.styles || []).find(st => st.id === rCfg.subStyleId) || {};
+
+        draftCtrlEl.style.display = "block";
+        draftCtrlEl.innerHTML = `
+          <div class="spells-row" style="border-radius:10px;border:1px solid #26354a;">
+            <button type="button" class="spell-btn" onclick="openSpellPicker(0, 1, '${primDraft}')">
+              <img src="${DDRAGON}/img/spell/${sp1.img}.png" />${sp1.name}
+            </button>
+            <button type="button" class="spell-btn" onclick="openSpellPicker(0, 2, '${primDraft}')">
+              <img src="${DDRAGON}/img/spell/${sp2.img}.png" />${sp2.name}
+            </button>
+          </div>
+          <div class="runes-strip" style="margin:8px 0 0;" onclick="openRunasModal(0)">
+            <div class="rune-emblem">
+              <img class="rune-emblem-main" src="${pInfo.icon || ''}" onerror="this.style.opacity=0" />
+              <img class="rune-emblem-sub" src="${sStyle.icon || ''}" onerror="this.style.opacity=0" />
+            </div>
+            <div class="rune-strip-info">
+              <div class="rune-strip-title">${rCfg.nome || 'Runa Slot 1'}</div>
+              <div class="rune-strip-sub">${pInfo.name || 'Configurar'}</div>
+            </div>
+          </div>`;
       } else {
         slotsEl.style.display = "grid";
         draftEl.style.display = "none";
+        if (draftCtrlEl) {
+          draftCtrlEl.style.display = "none";
+          draftCtrlEl.innerHTML = "";
+        }
         const slots = state.slots && state.slots.length ? state.slots : [{championId:0,positionPreference:"MIDDLE",spell1:4,spell2:12},{championId:0,positionPreference:"TOP",spell1:4,spell2:12}];
         slotsEl.innerHTML = slots.slice(0, 2).map((s, idx) => {
           const cid = s.championId || 0;
@@ -1477,32 +1526,33 @@ HTML_PAGE = """<!doctype html>
         }).join("");
       }
 
-      // Colegas no grupo com ícones e nomes dos campeões
-      const cBox = document.getElementById("colegas-box");
-      if (state.colegas && state.colegas.length) {
-        cBox.style.display = "block";
-        document.getElementById("colegas-list").innerHTML = state.colegas.map(c => {
-          const ids = c.champion_ids || c.champions || [];
-          const champsHtml = ids.filter(id => id > 0).map(id => {
-            const cname = nomeChampPorId(id);
-            const imgName = formatarNomeDDragon(cname);
-            const src = imgName ? `${DDRAGON}/img/champion/${imgName}.png` : "";
-            return `<img src="${src}" title="${cname}" onerror="this.style.opacity=0" style="width:28px;height:28px;border-radius:6px;border:1px solid var(--gold);object-fit:cover;" />`;
-          }).join("");
-          const nomesChamps = ids.filter(id => id > 0).map(id => nomeChampPorId(id)).join(" / ");
-          return `<div class="friend-row" style="gap:8px;">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <div style="display:flex;gap:4px;flex-shrink:0;">${champsHtml}</div>
-              <div style="min-width:0;">
-                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;">${c.nome}</div>
-                ${nomesChamps ? `<div style="font-size:0.68rem;color:var(--gold-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomesChamps}</div>` : ''}
+      // Colegas no grupo (somente no lobby)
+      if (cBox) {
+        if (state.colegas && state.colegas.length) {
+          cBox.style.display = "block";
+          document.getElementById("colegas-list").innerHTML = state.colegas.map(c => {
+            const ids = c.champion_ids || c.champions || [];
+            const champsHtml = ids.filter(id => id > 0).map(id => {
+              const cname = nomeChampPorId(id);
+              const imgName = formatarNomeDDragon(cname);
+              const src = imgName ? `${DDRAGON}/img/champion/${imgName}.png` : "";
+              return `<img src="${src}" title="${cname}" onerror="this.style.opacity=0" style="width:28px;height:28px;border-radius:6px;border:1px solid var(--gold);object-fit:cover;" />`;
+            }).join("");
+            const nomesChamps = ids.filter(id => id > 0).map(id => nomeChampPorId(id)).join(" / ");
+            return `<div class="friend-row" style="gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <div style="display:flex;gap:4px;flex-shrink:0;">${champsHtml}</div>
+                <div style="min-width:0;">
+                  <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;">${c.nome}</div>
+                  ${nomesChamps ? `<div style="font-size:0.68rem;color:var(--gold-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomesChamps}</div>` : ''}
+                </div>
               </div>
-            </div>
-            <span style="font-size:0.75rem;color:var(--muted);flex-shrink:0;">${(c.lanes||[]).join(" / ")}</span>
-          </div>`;
-        }).join("");
-      } else {
-        cBox.style.display = "none";
+              <span style="font-size:0.75rem;color:var(--muted);flex-shrink:0;">${(c.lanes||[]).join(" / ")}</span>
+            </div>`;
+          }).join("");
+        } else {
+          cBox.style.display = "none";
+        }
       }
     }
 
@@ -1686,4 +1736,3 @@ HTML_PAGE = """<!doctype html>
 @app.get("/", response_class=HTMLResponse)
 def index():
     return HTMLResponse(content=HTML_PAGE)
-```[cite: 4]
