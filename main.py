@@ -10,7 +10,7 @@ from typing import Dict, Set
 
 import requests
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 # ==============================
@@ -26,7 +26,34 @@ MAX_USUARIOS_SIMULTANEOS = 100
 SESSAO_TTL_SEG = 12 * 3600  # 12 horas
 DDRAGON_VER = "15.24.1"
 
+ESTILOS_FALLBACK = {
+    8000: "Precisão",
+    8100: "Dominação",
+    8200: "Feitiçaria",
+    8300: "Inspiração",
+    8400: "Determinação",
+}
+
+FILEIRAS_FRAGMENTOS_FALLBACK = [
+    [
+        {"id": 5008, "name": "Força Adaptativa", "icon": ""},
+        {"id": 5005, "name": "Velocidade de Ataque", "icon": ""},
+        {"id": 5007, "name": "Acúmulo de Habilidade", "icon": ""},
+    ],
+    [
+        {"id": 5008, "name": "Força Adaptativa", "icon": ""},
+        {"id": 5010, "name": "Velocidade de Movimento", "icon": ""},
+        {"id": 5001, "name": "Escalamento de Vida", "icon": ""},
+    ],
+    [
+        {"id": 5011, "name": "Vida", "icon": ""},
+        {"id": 5013, "name": "Tenacidade e Resistência a Lentidão", "icon": ""},
+        {"id": 5001, "name": "Escalamento de Vida", "icon": ""},
+    ],
+]
+
 app = FastAPI(title="LOL Remote Server - PadulaTech")
+_catalogo_cache = None
 
 
 def _carregar_template_json(path: str) -> dict:
@@ -41,6 +68,85 @@ def _carregar_template_json(path: str) -> dict:
 
 DEFAULT_PRESETS_DATA = _carregar_template_json(DEFAULT_PRESETS_PATH)
 DEFAULT_RUNAS_DATA = _carregar_template_json(DEFAULT_RUNAS_PATH)
+
+
+def obter_catalogo_runas():
+    global _catalogo_cache
+    if _catalogo_cache is not None:
+        return _catalogo_cache
+
+    styles = []
+    perk_info = {}
+
+    for row in FILEIRAS_FRAGMENTOS_FALLBACK:
+        for item in row:
+            perk_info[item["id"]] = {
+                "id": item["id"],
+                "name": item["name"],
+                "icon": item.get("icon", ""),
+            }
+
+    try:
+        r = requests.get(
+            f"https://ddragon.leagueoflegends.com/cdn/{DDRAGON_VER}/data/pt_BR/runesReforged.json",
+            timeout=6,
+        )
+        if r.status_code == 200 and isinstance(r.json(), list):
+            for st in r.json():
+                if not isinstance(st, dict):
+                    continue
+                sid = int(st.get("id") or 0)
+                sname = str(st.get("name") or ESTILOS_FALLBACK.get(sid, sid))
+                s_icon_raw = str(st.get("icon") or "")
+                s_icon = (
+                    f"https://ddragon.leagueoflegends.com/cdn/img/{s_icon_raw.lstrip('/')}"
+                    if s_icon_raw
+                    else ""
+                )
+                slots_limpos = []
+                for f_idx, sl in enumerate(st.get("slots") or []):
+                    runas_sl = []
+                    for rk in sl.get("runes") or []:
+                        rid = int(rk.get("id") or 0)
+                        rname = str(rk.get("name") or rid)
+                        ricon_raw = str(rk.get("icon") or "")
+                        ricon = (
+                            f"https://ddragon.leagueoflegends.com/cdn/img/{ricon_raw.lstrip('/')}"
+                            if ricon_raw
+                            else ""
+                        )
+                        if rid > 0:
+                            info = {
+                                "id": rid,
+                                "name": rname,
+                                "icon": ricon,
+                                "fileira": f_idx,
+                            }
+                            perk_info[rid] = info
+                            runas_sl.append(info)
+                    slots_limpos.append({"runes": runas_sl})
+
+                styles.append(
+                    {
+                        "id": sid,
+                        "name": sname,
+                        "icon": s_icon,
+                        "slots": slots_limpos,
+                    }
+                )
+    except Exception:
+        pass
+
+    if not styles:
+        for sid, sname in ESTILOS_FALLBACK.items():
+            styles.append({"id": sid, "name": sname, "icon": "", "slots": []})
+
+    _catalogo_cache = {
+        "styles": styles,
+        "perkInfo": perk_info,
+        "fragmentRows": FILEIRAS_FRAGMENTOS_FALLBACK,
+    }
+    return _catalogo_cache
 
 
 # ==============================
@@ -129,7 +235,6 @@ def db_criar_usuario(username: str, pin: str):
             (username.lower().strip(), p_hash, salt, agora, agora),
         )
         uid = cur.lastrowid
-
         cur.execute(
             "INSERT INTO user_presets (user_id, data, updated_at) VALUES (?, ?, ?)",
             (uid, json.dumps(DEFAULT_PRESETS_DATA, ensure_ascii=False), agora),
@@ -138,7 +243,6 @@ def db_criar_usuario(username: str, pin: str):
             "INSERT INTO user_runas (user_id, data, updated_at) VALUES (?, ?, ?)",
             (uid, json.dumps(DEFAULT_RUNAS_DATA, ensure_ascii=False), agora),
         )
-
         conn.commit()
     except sqlite3.IntegrityError:
         conn.close()
@@ -352,6 +456,11 @@ def api_save_runas(request: Request, payload: dict = Body(...)):
     return {"ok": True}
 
 
+@app.get("/api/runas/catalogo")
+def api_get_runas_catalogo():
+    return {"ok": True, "catalogo": obter_catalogo_runas()}
+
+
 # ==============================
 # WEBSOCKETS
 # ==============================
@@ -367,6 +476,12 @@ async def websocket_agente(ws: WebSocket):
 
     user_id = sessao["user_id"]
     ws_agentes[user_id] = ws
+
+    await ws.send_text(json.dumps({
+        "type": "sync_data",
+        "presets": db_get_user_json("user_presets", user_id),
+        "runas_config": db_get_user_json("user_runas", user_id),
+    }))
     await broadcast_para_browsers(user_id, {"type": "agent_status", "online": True})
 
     try:
@@ -382,6 +497,23 @@ async def websocket_agente(ws: WebSocket):
                 await broadcast_para_browsers(user_id, {"type": "state", "payload": estado})
             elif msg_type == "ack":
                 await broadcast_para_browsers(user_id, {"type": "banner", "msg": data.get("msg", "Comando executado.")})
+            elif msg_type == "chat_history":
+                await broadcast_para_browsers(user_id, {
+                    "type": "chat_history",
+                    "conv_id": data.get("conv_id", ""),
+                    "puuid": data.get("puuid", ""),
+                    "mensagens": data.get("mensagens", []),
+                })
+            elif msg_type == "save_presets_from_agent":
+                presets = data.get("data") or {}
+                if isinstance(presets, dict):
+                    db_save_user_json("user_presets", user_id, presets)
+                    await broadcast_para_browsers(user_id, {"type": "presets_data", "data": presets})
+            elif msg_type == "save_runas_from_agent":
+                runas = data.get("data") or {}
+                if isinstance(runas, dict):
+                    db_save_user_json("user_runas", user_id, runas)
+                    await broadcast_para_browsers(user_id, {"type": "runas_data", "data": runas})
     except WebSocketDisconnect:
         pass
     except Exception:
@@ -405,8 +537,10 @@ async def websocket_browser(ws: WebSocket):
     user_id = sessao["user_id"]
     ws_browsers.setdefault(user_id, set()).add(ws)
 
-    agente_online = user_id in ws_agentes
-    await ws.send_text(json.dumps({"type": "agent_status", "online": agente_online}))
+    await ws.send_text(json.dumps({"type": "agent_status", "online": user_id in ws_agentes}))
+    await ws.send_text(json.dumps({"type": "presets_data", "data": db_get_user_json("user_presets", user_id)}))
+    await ws.send_text(json.dumps({"type": "runas_data", "data": db_get_user_json("user_runas", user_id)}))
+    await ws.send_text(json.dumps({"type": "runas_catalogo", "data": obter_catalogo_runas()}))
     if user_id in estados_usuarios:
         await ws.send_text(json.dumps({"type": "state", "payload": estados_usuarios[user_id]}))
 
@@ -420,14 +554,28 @@ async def websocket_browser(ws: WebSocket):
                 await ws.send_text(json.dumps({"type": "presets_data", "data": db_get_user_json("user_presets", user_id)}))
                 continue
             if cmd_type == "save_presets":
-                db_save_user_json("user_presets", user_id, cmd.get("data", {}))
+                data_p = cmd.get("data", {})
+                db_save_user_json("user_presets", user_id, data_p)
+                if user_id in ws_agentes:
+                    await ws_agentes[user_id].send_text(json.dumps({
+                        "type": "sync_data",
+                        "presets": data_p,
+                        "runas_config": db_get_user_json("user_runas", user_id),
+                    }))
                 await ws.send_text(json.dumps({"type": "banner", "msg": "Presets salvos na sua conta."}))
                 continue
             if cmd_type == "get_runas":
                 await ws.send_text(json.dumps({"type": "runas_data", "data": db_get_user_json("user_runas", user_id)}))
                 continue
             if cmd_type == "save_runas":
-                db_save_user_json("user_runas", user_id, cmd.get("data", {}))
+                data_r = cmd.get("data", {})
+                db_save_user_json("user_runas", user_id, data_r)
+                if user_id in ws_agentes:
+                    await ws_agentes[user_id].send_text(json.dumps({
+                        "type": "sync_data",
+                        "presets": db_get_user_json("user_presets", user_id),
+                        "runas_config": data_r,
+                    }))
                 await ws.send_text(json.dumps({"type": "banner", "msg": "Runas salvas na sua conta."}))
                 continue
 
@@ -450,525 +598,662 @@ async def websocket_browser(ws: WebSocket):
 
 
 # ==============================
-# FRONTEND COMPLETO (SPLASH + MODAIS)
+# FRONTEND COMPLETO
 # ==============================
 HTML_PAGE = """<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <title>LoL Remote · PadulaTech</title>
+  <title>LOL_Mobile</title>
   <style>
     :root {
-      --bg: #090d12;
-      --panel: #121821;
-      --panel-2: #192230;
-      --border: #2c3a4e;
-      --gold: #c89b3c;
-      --gold-bright: #f0e6d2;
-      --blue: #0ac8b9;
-      --danger: #d9534f;
-      --success: #22c55e;
-      --text: #eef2f7;
-      --muted: #93a4b8;
+      --bg: #090d12; --panel: #121821; --panel-2: #192230; --border: #2c3a4e;
+      --gold: #c89b3c; --gold-bright: #f0e6d2; --blue: #0ac8b9;
+      --danger: #b83232; --success: #22c55e; --text: #eef2f7; --muted: #93a4b8;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
     body {
-      margin: 0 auto; padding: 12px; max-width: 100%;
+      margin: 0 auto; padding: 12px; max-width: 540px;
       background: radial-gradient(circle at top, #15202e 0%, var(--bg) 65%);
       color: var(--text); min-height: 100vh;
     }
-    .topbar {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      background: var(--panel); border: 1px solid var(--border);
-      border-radius: 12px; padding: 10px 14px; margin-bottom: 12px;
+    .auth-card {
+      margin: 60px auto 0; max-width: 380px; background: var(--panel);
+      border: 1px solid var(--gold); border-radius: 16px; padding: 20px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.65);
     }
-    .brand { font-weight: 800; color: var(--gold-bright); letter-spacing: 0.4px; }
-    .pill {
-      font-size: 0.78rem; font-weight: 700; padding: 5px 10px;
-      border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border);
-      display: inline-flex; align-items: center; gap: 6px;
+    .auth-title { text-align: center; font-size: 1.25rem; font-weight: 900; color: var(--gold-bright); margin-bottom: 14px; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+    .auth-tab {
+      padding: 9px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--muted); font-weight: 700; cursor: pointer;
+    }
+    .auth-tab.active { border-color: var(--gold); color: var(--gold-bright); background: #222e40; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    .pw-wrap { position: relative; display: flex; align-items: center; }
+    .pw-wrap input { padding-right: 40px; }
+    .pw-eye {
+      position: absolute; right: 8px; background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 1rem; padding: 4px;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid var(--border); background: #0b1017; color: var(--text);
+      font-size: 0.92rem; user-select: text;
+    }
+    .btn-primary {
+      width: 100%; height: 44px; border-radius: 10px; border: 1px solid var(--gold-bright);
+      background: linear-gradient(180deg, #1f6b75 0%, #0e3d44 100%);
+      color: var(--gold-bright); font-weight: 800; font-size: 0.92rem; cursor: pointer;
+      margin-top: 6px;
+    }
+    #auth-err { color: #fca5a5; font-size: 0.82rem; margin-top: 8px; text-align: center; min-height: 18px; }
+
+    .topbar {
+      position: relative; display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 8px; }
+    .btn-menu {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      color: var(--gold-bright); font-size: 1.1rem; font-weight: 800; cursor: pointer;
+    }
+    .nav-drawer {
+      display: none; position: absolute; top: 52px; left: 0; z-index: 40;
+      min-width: 190px; background: var(--panel); border: 1px solid var(--gold);
+      border-radius: 12px; padding: 6px; box-shadow: 0 12px 24px rgba(0,0,0,0.65);
+    }
+    .nav-drawer.open { display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      padding: 10px 12px; border-radius: 8px; border: none; background: transparent;
+      color: var(--text); text-align: left; font-weight: 700; font-size: 0.88rem; cursor: pointer;
+    }
+    .nav-item.active { background: var(--panel-2); color: var(--gold-bright); border-left: 3px solid var(--gold); }
+    .badge {
+      font-size: 0.74rem; font-weight: 700; padding: 5px 9px; border-radius: 999px;
+      background: var(--panel-2); border: 1px solid var(--gold); color: var(--gold-bright);
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
     }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
     .dot.on { background: var(--success); box-shadow: 0 0 8px var(--success); }
     #banner {
       background: rgba(10, 200, 185, 0.12); border: 1px solid rgba(10, 200, 185, 0.45);
       color: #a7f3d0; border-radius: 10px; padding: 9px 12px;
-      font-size: 0.86rem; font-weight: 600; margin-bottom: 12px;
+      font-size: 0.84rem; font-weight: 600; margin-bottom: 10px;
     }
-    .card {
+    #block-reason {
+      display: none; background: rgba(184, 50, 50, 0.18); border: 1px solid #d9534f;
+      color: #fecaca; border-radius: 10px; padding: 8px 12px;
+      font-size: 0.82rem; font-weight: 600; margin-bottom: 10px;
+    }
+    .lobby-stage {
       background: linear-gradient(180deg, rgba(24,34,48,0.92) 0%, rgba(12,17,24,0.96) 100%);
       border: 1px solid var(--gold); border-radius: 16px; padding: 14px;
-      box-shadow: 0 12px 28px rgba(0,0,0,0.5); margin-bottom: 14px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.55); margin-bottom: 12px;
     }
-    .slots-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .slot-card {
-      background: #0d1219; border: 1px solid #39485e; border-radius: 12px;
-      overflow: hidden; display: flex; flex-direction: column;
+    .mode-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+    .mode-pill {
+      font-size: 0.78rem; font-weight: 800; color: var(--gold-bright);
+      background: #141d29; border: 1px solid #354761; border-radius: 8px; padding: 5px 10px; cursor: pointer;
     }
-    .champ-banner {
-      position: relative; height: 145px; background: #141c27; cursor: pointer; overflow: hidden;
+    .slots-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .slot-card { background: #0d1219; border: 1px solid #39485e; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+    .champ-box { position: relative; height: 120px; background: #16202c; cursor: pointer; border-bottom: 2px solid var(--gold); }
+    .champ-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .champ-label {
+      position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 8px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.9));
+      font-weight: 800; font-size: 0.85rem; text-transform: uppercase; color: var(--gold-bright);
     }
-    .champ-banner img {
-      width: 100%; height: 100%; object-fit: cover; object-position: top center;
-      transition: transform 0.2s;
+    .role-btn {
+      padding: 9px 8px; background: #131b26; border: none; border-bottom: 1px solid #253244;
+      color: var(--text); font-weight: 700; font-size: 0.82rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .champ-banner:hover img { transform: scale(1.04); }
-    .champ-grad {
-      position: absolute; inset: 0;
-      background: linear-gradient(to top, rgba(9,13,18,0.95) 0%, rgba(9,13,18,0.15) 60%, transparent 100%);
-    }
-    .champ-name {
-      position: absolute; left: 10px; bottom: 8px; right: 10px;
-      font-weight: 800; font-size: 0.95rem; letter-spacing: 0.6px;
-      color: var(--gold-bright); text-transform: uppercase;
-      text-shadow: 0 2px 6px rgba(0,0,0,0.9);
-    }
-    .slot-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .rota-btn {
-      width: 100%; padding: 8px; border-radius: 8px; font-weight: 800; font-size: 0.82rem;
-      background: #131b26; border: 1px solid #2e3f57; color: var(--gold-bright);
-      cursor: pointer; text-align: center;
-    }
-    .spells-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .role-prio { width: 8px; height: 8px; transform: rotate(45deg); background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+    .spells-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 8px 6px; background: #0b0f15; }
     .spell-btn {
-      background: #131b26; border: 1px solid #2e3f57; border-radius: 10px;
-      padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px;
-      cursor: pointer; color: var(--text); font-size: 0.76rem; font-weight: 700;
+      background: #182231; border: 1px solid #35465e; border-radius: 8px; padding: 5px;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+      color: var(--text); font-size: 0.68rem; font-weight: 600;
     }
-    .spell-btn img { width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--gold); }
-    .rune-btn {
-      background: #131b26; border: 1px solid #2e3f57; border-radius: 10px;
-      padding: 8px 10px; display: flex; align-items: center; gap: 10px;
-      cursor: pointer; color: var(--text); text-align: left;
+    .spell-btn img { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--gold); }
+    .runes-strip {
+      margin: 0 8px 8px; padding: 7px 8px; border-radius: 9px;
+      background: #121b28; border: 1px solid #32435c;
+      display: flex; align-items: center; gap: 8px; cursor: pointer;
     }
-    .rune-icons { display: flex; align-items: center; }
-    .rune-icons img { width: 26px; height: 26px; }
-    .rune-icons img:last-child { width: 20px; height: 20px; margin-left: -6px; margin-top: 10px; }
-    .rune-text { font-size: 0.78rem; line-height: 1.25; }
-    .rune-text strong { display: block; color: var(--gold-bright); }
-    .rune-text span { color: var(--muted); }
-    .btn-row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-    button {
-      border-radius: 10px; padding: 12px 14px; font-weight: 800; cursor: pointer;
-      border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
-      font-size: 0.88rem;
+    .rune-emblem { position: relative; width: 32px; height: 32px; flex-shrink: 0; }
+    .rune-emblem-main { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--gold); object-fit: cover; }
+    .rune-emblem-sub { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--gold-bright); }
+    .rune-strip-info { min-width: 0; flex: 1; }
+    .rune-strip-title { font-size: 0.72rem; font-weight: 800; color: var(--gold-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rune-strip-sub { font-size: 0.65rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .draft-roster-box { background: #0d1219; border: 1px solid #26354a; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .draft-member-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #131b26; border: 1px solid #243347; border-radius: 9px; padding: 8px 10px; }
+    .lane-chip { font-size: 0.68rem; font-weight: 800; padding: 3px 7px; border-radius: 6px; background: #1b2838; border: 1px solid var(--gold); color: var(--gold-bright); }
+    .queue-bar { margin-top: 14px; display: flex; align-items: center; gap: 10px; }
+    .btn-x { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--border); background: var(--panel-2); color: var(--text); font-weight: 900; font-size: 1.1rem; cursor: pointer; }
+    .btn-main-queue {
+      flex: 1; height: 48px; border-radius: 12px; border: 2px solid var(--gold-bright);
+      background: linear-gradient(180deg, #1f6b75 0%, #0e3d44 100%);
+      color: var(--gold-bright); font-weight: 900; font-size: 0.96rem; letter-spacing: 0.5px; cursor: pointer;
     }
-    .btn-primary {
-      flex: 1; background: linear-gradient(180deg, #1a7f9c 0%, #0d4b61 100%);
-      border: 2px solid var(--blue); color: #fff; text-transform: uppercase;
-    }
-    .btn-circle { width: 46px; padding: 0; border-radius: 50%; font-size: 1.1rem; }
-    .btn-accept { background: #15803d; border: none; color: #fff; flex: 1; }
-    .btn-decline { background: #b83232; border: none; color: #fff; flex: 1; }
-    input {
-      width: 100%; padding: 11px 12px; border-radius: 10px;
-      border: 1px solid var(--border); background: #0c1017;
-      color: #fff; margin-bottom: 10px; font-size: 0.95rem;
-    }
-    .auth-box { max-width: 420px; margin: 48px auto; }
-    .auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-    .auth-tab {
-      flex: 1; padding: 10px; border-radius: 10px; font-weight: 800;
-      border: 1px solid var(--border); background: #0c1017; color: var(--muted);
-      cursor: pointer; font-size: 0.88rem;
-    }
-    .auth-tab.active { border-color: var(--gold); color: var(--gold-bright); background: var(--panel-2); }
-    .pass-wrap { position: relative; margin-bottom: 10px; }
-    .pass-wrap input { margin-bottom: 0; padding-right: 44px; }
-    .btn-eye {
-      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-      padding: 6px 8px; border: none; background: transparent;
-      color: var(--muted); font-size: 1rem; cursor: pointer;
-    }
-    .hidden { display: none !important; }
-
-    /* Modal */
+    .btn-main-queue:disabled { opacity: 0.45; cursor: not-allowed; }
+    .panel-box { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+    .panel-title { font-size: 0.88rem; font-weight: 800; color: var(--gold-bright); margin-bottom: 8px; }
+    .friend-row { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 9px; background: #0e141c; border: 1px solid #222e40; margin-bottom: 6px; }
+    .friend-actions { display: flex; gap: 6px; }
+    .btn-sm { padding: 6px 10px; border-radius: 7px; border: 1px solid var(--gold); background: var(--panel-2); color: var(--gold-bright); font-size: 0.72rem; font-weight: 700; cursor: pointer; }
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.78);
-      display: flex; align-items: center; justify-content: center;
-      z-index: 999; padding: 14px;
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      z-index: 100; align-items: center; justify-content: center; padding: 14px;
     }
-    .modal-box {
-      background: var(--panel); border: 1px solid var(--gold);
-      border-radius: 14px; width: 100%; max-width: 500px; max-height: 82vh;
-      display: flex; flex-direction: column; overflow: hidden;
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 400px; max-height: 85vh; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--gold); border-radius: 14px; padding: 14px;
     }
-    .modal-head {
-      padding: 12px 14px; border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: center;
-      font-weight: 800; color: var(--gold-bright);
-    }
-    .modal-body { padding: 12px; overflow-y: auto; }
-    .champ-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
-    }
-    .champ-item {
-      background: #0d1219; border: 1px solid #2e3f57; border-radius: 8px;
-      padding: 6px 4px; text-align: center; cursor: pointer; font-size: 0.72rem;
-    }
-    .champ-item img { width: 48px; height: 48px; border-radius: 8px; display: block; margin: 0 auto 4px; }
-    .list-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .list-item {
-      background: #0d1219; border: 1px solid #2e3f57; border-radius: 10px;
-      padding: 10px; display: flex; align-items: center; gap: 10px; cursor: pointer;
-      font-weight: 700; font-size: 0.85rem;
-    }
-    .list-item img { width: 32px; height: 32px; border-radius: 6px; }
-
-    @media (min-width: 768px) {
-      body { max-width: 900px; padding: 26px 24px 48px; }
-      .champ-banner { height: 210px; }
-      .champ-grid { grid-template-columns: repeat(5, 1fr); }
-    }
+    .modal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .opt-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 8px; text-align: center; cursor: pointer; font-size: 0.76rem; font-weight: 700; color: var(--text); }
+    .opt-card:hover { border-color: var(--gold); }
+    .opt-card img { width: 42px; height: 42px; border-radius: 8px; display: block; margin: 0 auto 4px; object-fit: cover; }
+    .chat-box { height: 220px; overflow-y: auto; background: #090d12; border: 1px solid var(--border); border-radius: 9px; padding: 8px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+    .msg-item { max-width: 82%; padding: 6px 9px; border-radius: 8px; font-size: 0.82rem; background: #1d283a; align-self: flex-start; }
+    .msg-item.me { background: #164e63; align-self: flex-end; }
+    .rune-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+    .rune-chip { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #2b3b52; background: #0b0f15; padding: 2px; cursor: pointer; }
+    .rune-chip.sel { border-color: var(--gold-bright); box-shadow: 0 0 8px var(--gold); }
+    .rune-chip img { width: 100%; height: 100%; border-radius: 50%; }
   </style>
 </head>
 <body>
-  <div id="view-auth" class="card auth-box">
-    <h2 style="margin-top:0;color:var(--gold-bright);">LoL Remote · PadulaTech</h2>
-    <p style="color:var(--muted);font-size:0.9rem;margin-top:0;">
-      Entre com sua conta ou crie uma nova (limite: 1.000 contas / 100 online).
-    </p>
+
+  <!-- TELA DE LOGIN / CADASTRO -->
+  <div id="auth-screen" class="auth-card">
+    <div class="auth-title">LOL Remote · PadulaTech</div>
     <div class="auth-tabs">
-      <button id="tab-login" type="button" class="auth-tab active" onclick="mudarModoAuth('login')">Entrar</button>
-      <button id="tab-register" type="button" class="auth-tab" onclick="mudarModoAuth('register')">Criar Conta</button>
+      <button id="tab-login" class="auth-tab active" onclick="setAuthMode('login')">Entrar</button>
+      <button id="tab-register" class="auth-tab" onclick="setAuthMode('register')">Criar Conta</button>
     </div>
-    <input id="auth-user" type="text" placeholder="Usuário (ex: padula)" maxlength="24" />
-    <div class="pass-wrap">
-      <input id="auth-pin" type="password" placeholder="PIN / Senha" maxlength="32" />
-      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin', this)">👁️</button>
+    <div class="field">
+      <label>Usuário</label>
+      <input id="auth-user" type="text" placeholder="ex: padula" autocomplete="username" />
     </div>
-    <div id="wrap-pin-confirm" class="pass-wrap hidden">
-      <input id="auth-pin-confirm" type="password" placeholder="Confirmar PIN / Senha" maxlength="32" />
-      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin-confirm', this)">👁️</button>
+    <div class="field">
+      <label>PIN / Senha</label>
+      <div class="pw-wrap">
+        <input id="auth-pin" type="password" placeholder="4 a 32 caracteres" autocomplete="current-password" />
+        <button type="button" class="pw-eye" onclick="togglePw('auth-pin')">👁️</button>
+      </div>
     </div>
-    <div id="auth-err" style="color:#fca5a5;font-size:0.84rem;margin-bottom:8px;"></div>
-    <div class="btn-row">
-      <button id="btn-auth-submit" class="btn-primary" onclick="autenticar()">Entrar</button>
+    <div id="field-confirm" class="field" style="display:none;">
+      <label>Confirmar Senha</label>
+      <div class="pw-wrap">
+        <input id="auth-pin2" type="password" placeholder="Repita a senha" autocomplete="new-password" />
+        <button type="button" class="pw-eye" onclick="togglePw('auth-pin2')">👁️</button>
+      </div>
     </div>
+    <button id="auth-submit" class="btn-primary" onclick="enviarAuth()">Entrar</button>
+    <div id="auth-err"></div>
   </div>
 
-  <div id="view-app" class="hidden">
+  <!-- APP PRINCIPAL -->
+  <div id="app-screen" style="display:none;">
     <div class="topbar">
-      <span class="brand">LOL REMOTE · <span id="lbl-user"></span></span>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span class="pill">
-          <i id="dot-agent" class="dot"></i>
-          <span id="lbl-agent">Agente Offline</span>
-        </span>
-        <button style="padding:6px 10px;font-size:0.78rem;" onclick="sair()">Sair</button>
+      <div class="top-left">
+        <button class="btn-menu" onclick="toggleMenu()">☰</button>
+        <strong style="color:var(--gold-bright);">LOL_Mobile</strong>
+      </div>
+      <div class="top-right">
+        <div class="badge" onclick="logout()" title="Clique para sair">
+          <span id="agent-dot" class="dot"></span>
+          <span id="agent-text">Agente Off</span>
+        </div>
+      </div>
+      <div id="nav-drawer" class="nav-drawer">
+        <button class="nav-item active" onclick="switchView('lobby', this)">Lobby</button>
+        <button class="nav-item" onclick="switchView('social', this)">Social</button>
+        <button class="nav-item" onclick="switchView('config', this)">Configurações</button>
+        <button class="nav-item" style="color:#fca5a5;" onclick="logout()">Sair da conta</button>
       </div>
     </div>
 
-    <div id="banner">Conectando ao servidor...</div>
+    <div id="banner">Conectado ao servidor. Aguardando agente do PC...</div>
+    <div id="block-reason"></div>
 
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <strong style="color:var(--gold-bright);">Controle do Lobby</strong>
-        <span id="lbl-lobby" class="pill">Sem Lobby</span>
+    <!-- VIEW LOBBY -->
+    <div id="view-lobby">
+      <div class="lobby-stage">
+        <div class="mode-header-row">
+          <span style="font-size:0.78rem; color:var(--muted); font-weight:700;">MODO DE JOGO</span>
+          <button id="mode-pill" class="mode-pill" onclick="openModeModal()">Jogo Dinâmico ▾</button>
+        </div>
+
+        <div id="slots-container" class="slots-wrap"></div>
+        <div id="draft-container" class="draft-roster-box" style="display:none;"></div>
+
+        <div class="queue-bar">
+          <button class="btn-x" title="Cancelar fila" onclick="sendCmd({type:'fila_sair'})">✕</button>
+          <button id="btn-main-queue" class="btn-main-queue" onclick="cliqueBotaoFila()">ENCONTRAR PARTIDA</button>
+        </div>
       </div>
 
-      <div id="slots-wrap" class="slots-wrap"></div>
-
-      <div class="btn-row" style="align-items:center;">
-        <button class="btn-circle" onclick="enviarCmd({type:'fila_sair'})" title="Cancelar fila">✕</button>
-        <button id="btn-main" class="btn-primary" onclick="enviarCmd({type:'fila_entrar'})">
-          Encontrar Partida
-        </button>
+      <div id="colegas-box" class="panel-box" style="display:none;">
+        <div class="panel-title">Colegas no grupo</div>
+        <div id="colegas-list"></div>
       </div>
+    </div>
 
-      <div class="btn-row">
-        <button id="btn-auto" style="flex:1;" onclick="alternarAutoAccept()">Auto-Aceitar: OFF</button>
-        <button style="flex:1;" onclick="enviarCmd({type:'jogar_novamente'})">Jogar Novamente</button>
+    <!-- VIEW SOCIAL -->
+    <div id="view-social" style="display:none;">
+      <div class="panel-box">
+        <div class="panel-title">Amigos Online</div>
+        <div id="friends-list"><div style="color:var(--muted); font-size:0.84rem;">Nenhum amigo online ou cliente fechado.</div></div>
+      </div>
+    </div>
+
+    <!-- VIEW CONFIG -->
+    <div id="view-config" style="display:none;">
+      <div class="panel-box">
+        <div class="panel-title">Configurar Campeão (Slot 0)</div>
+        <p style="font-size:0.82rem; color:var(--muted); margin:0 0 10px;">
+          Salva automaticamente o championId, skinId e spells do Slot 0 atual direto na sua conta.
+        </p>
+        <button class="btn-primary" onclick="sendCmd({type:'config_campeao_slot0'})">Salvar Slot 0 na minha conta</button>
+      </div>
+      <div class="panel-box">
+        <div class="panel-title">Aceite de Partida</div>
+        <button class="btn-sm" onclick="sendCmd({type:'auto_accept', enabled:true})">Automático</button>
+        <button class="btn-sm" style="margin-left:6px;" onclick="sendCmd({type:'auto_accept', enabled:false})">Manual</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL GENÉRICO -->
-  <div id="modal-bg" class="modal-bg hidden" onclick="fecharModal(event)">
-    <div class="modal-box" onclick="event.stopPropagation()">
-      <div class="modal-head">
-        <span id="modal-title">Selecionar</span>
-        <button style="padding:4px 10px;font-size:0.8rem;" onclick="fecharModal()">✕</button>
+  <!-- MODAIS -->
+  <div id="modal-picker" class="modal-bg" onclick="if(event.target===this) closeModal('modal-picker')">
+    <div class="modal-card">
+      <div id="picker-title" class="panel-title">Selecionar</div>
+      <div id="picker-grid" class="modal-grid"></div>
+    </div>
+  </div>
+
+  <div id="modal-queue-mode" class="modal-bg" onclick="if(event.target===this) closeModal('modal-queue-mode')">
+    <div class="modal-card">
+      <div class="panel-title">Como aceitar a partida?</div>
+      <button class="btn-primary" onclick="iniciarFilaComModo(true)">Aceitar Automático</button>
+      <button class="btn-primary" style="background:var(--panel-2); margin-top:8px;" onclick="iniciarFilaComModo(false)">Aceitar Manual</button>
+    </div>
+  </div>
+
+  <div id="modal-ready" class="modal-bg">
+    <div class="modal-card" style="text-align:center;">
+      <div class="panel-title" style="font-size:1.1rem;">PARTIDA ENCONTRADA!</div>
+      <button class="btn-primary" onclick="sendCmd({type:'ready_check', action:'accept'}); closeModal('modal-ready')">ACEITAR</button>
+      <button class="btn-primary" style="background:var(--danger); margin-top:8px;" onclick="sendCmd({type:'ready_check', action:'decline'}); closeModal('modal-ready')">RECUSAR</button>
+    </div>
+  </div>
+
+  <div id="modal-chat" class="modal-bg" onclick="if(event.target===this) fecharChat()">
+    <div class="modal-card">
+      <div id="chat-title" class="panel-title">Chat</div>
+      <div id="chat-box" class="chat-box"></div>
+      <div style="display:flex; gap:6px;">
+        <input id="chat-input" type="text" placeholder="Digite sua mensagem..." />
+        <button class="btn-sm" onclick="enviarMsgChat()">Enviar</button>
       </div>
-      <div id="modal-search-wrap" style="padding:10px 12px 0;" class="hidden">
-        <input id="modal-search" type="text" placeholder="Buscar campeão..." oninput="filtrarChamps()" style="margin-bottom:0;" />
-      </div>
-      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-runas" class="modal-bg" onclick="if(event.target===this) closeModal('modal-runas')">
+    <div class="modal-card">
+      <div id="runas-title" class="panel-title">Configurar Runas</div>
+      <div id="runas-body"></div>
+      <button class="btn-primary" onclick="salvarRunasModal()">Salvar e Aplicar no LoL</button>
     </div>
   </div>
 
   <script>
     const DDRAGON = "https://ddragon.leagueoflegends.com/cdn/15.24.1";
-    const POSICOES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"];
-    const SPELLS = [
-      {id: 4,  name: "Flash",       img: `${DDRAGON}/img/spell/SummonerFlash.png`},
-      {id: 14, name: "Incendiar",   img: `${DDRAGON}/img/spell/SummonerDot.png`},
-      {id: 12, name: "Teleporte",   img: `${DDRAGON}/img/spell/SummonerTeleport.png`},
-      {id: 11, name: "Golpear",     img: `${DDRAGON}/img/spell/SummonerSmite.png`},
-      {id: 7,  name: "Curar",       img: `${DDRAGON}/img/spell/SummonerHeal.png`},
-      {id: 6,  name: "Fantasma",    img: `${DDRAGON}/img/spell/SummonerHaste.png`},
-      {id: 3,  name: "Exaustão",    img: `${DDRAGON}/img/spell/SummonerExhaust.png`},
-      {id: 21, name: "Barreira",    img: `${DDRAGON}/img/spell/SummonerBarrier.png`},
-      {id: 1,  name: "Purificar",   img: `${DDRAGON}/img/spell/SummonerBoost.png`},
-    ];
-    const STYLE_INFO = {
-      8000: {name: "Precisão",     icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png"},
-      8100: {name: "Dominação",    icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png"},
-      8200: {name: "Feitiçaria",   icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7202_Sorcery.png"},
-      8300: {name: "Inspiração",   icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7203_Whimsy.png"},
-      8400: {name: "Determinação", icon: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7204_Resolve.png"},
+    const SPELLS = {
+      4:  { name: "Flash", img: "SummonerFlash" },
+      12: { name: "TP", img: "SummonerTeleport" },
+      3:  { name: "Exaustão", img: "SummonerExhaust" },
+      14: { name: "Incendiar", img: "SummonerDot" },
+      11: { name: "Golpear", img: "SummonerSmite" },
+      7:  { name: "Cura", img: "SummonerHeal" },
+      21: { name: "Barreira", img: "SummonerBarrier" },
+      6:  { name: "Fantasma", img: "SummonerHaste" },
+      1:  { name: "Purificar", img: "SummonerBoost" },
     };
+    const POSICOES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"];
 
-    let champById = {};
-    let champList = [];
-    let userRunas = {};
-    let token = localStorage.getItem("lol_remote_token") || "";
-    let username = localStorage.getItem("lol_remote_user") || "";
+    let authMode = "login";
+    let token = localStorage.getItem("lol_token") || "";
     let ws = null;
-    let autoAccept = false;
-    let modoAuth = "login";
-    let ultimoState = null;
-    let champModalSlot = 0;
+    let state = { lobby_ativo: false, is_leader: true, modo_jogo: "dinamico", modos_disponiveis: [], slots: [], priority_positions: [], colegas: [], amigos_online: [], conflitos: [], elenco_time: [] };
+    let presets = {};
+    let runasConfig = {};
+    let runasCatalogo = { styles: [], perkInfo: {}, fragmentRows: [] };
+    let chatAtivo = null;
+    let chatTimer = null;
+    let runaEditando = null;
 
-    async function carregarDDragon() {
-      try {
-        const res = await fetch(`${DDRAGON}/data/pt_BR/champion.json`);
-        const json = await res.json();
-        champList = Object.values(json.data).sort((a,b) => a.name.localeCompare(b.name));
-        champList.forEach(c => { champById[Number(c.key)] = c; });
-        if (ultimoState) renderEstado(ultimoState);
-      } catch (e) {}
-    }
-    carregarDDragon();
-
-    function spellInfo(id) {
-      return SPELLS.find(s => s.id === Number(id)) || {id, name: String(id || "-"), img: ""};
+    function togglePw(id) {
+      const el = document.getElementById(id);
+      el.type = el.type === "password" ? "text" : "password";
     }
 
-    function parsePerks(perksStr) {
-      try {
-        const p = typeof perksStr === "string" ? JSON.parse(perksStr || "{}") : (perksStr || {});
-        return {primary: p.primaryStyle || p.selectedPerkIds?.[0] || 0, sub: p.subStyle || 0};
-      } catch (e) { return {primary: 0, sub: 0}; }
-    }
-
-    function mudarModoAuth(modo) {
-      modoAuth = modo;
-      document.getElementById("tab-login").classList.toggle("active", modo === "login");
-      document.getElementById("tab-register").classList.toggle("active", modo === "register");
-      document.getElementById("wrap-pin-confirm").classList.toggle("hidden", modo === "login");
-      document.getElementById("btn-auth-submit").textContent = modo === "login" ? "Entrar" : "Criar Conta";
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById("tab-login").classList.toggle("active", mode === "login");
+      document.getElementById("tab-register").classList.toggle("active", mode === "register");
+      document.getElementById("field-confirm").style.display = mode === "register" ? "block" : "none";
+      document.getElementById("auth-submit").textContent = mode === "register" ? "Criar Conta" : "Entrar";
       document.getElementById("auth-err").textContent = "";
     }
 
-    function toggleVisibilidade(inputId, btn) {
-      const inp = document.getElementById(inputId);
-      inp.type = inp.type === "password" ? "text" : "password";
-      btn.textContent = inp.type === "password" ? "👁️" : "🙈";
-    }
-
-    function mostrarApp() {
-      document.getElementById("view-auth").classList.add("hidden");
-      document.getElementById("view-app").classList.remove("hidden");
-      document.getElementById("lbl-user").textContent = username;
-      conectarWS();
-    }
-
-    function sair() {
-      localStorage.removeItem("lol_remote_token");
-      localStorage.removeItem("lol_remote_user");
-      if (ws) ws.close();
-      token = "";
-      document.getElementById("view-app").classList.add("hidden");
-      document.getElementById("view-auth").classList.remove("hidden");
-    }
-
-    async function autenticar() {
-      const u = document.getElementById("auth-user").value.trim();
-      const p = document.getElementById("auth-pin").value.trim();
-      const p2 = document.getElementById("auth-pin-confirm").value.trim();
+    async function enviarAuth() {
+      const username = document.getElementById("auth-user").value.trim();
+      const pin = document.getElementById("auth-pin").value.trim();
+      const pin2 = document.getElementById("auth-pin2").value.trim();
       const err = document.getElementById("auth-err");
       err.textContent = "";
-      if (modoAuth === "register" && p !== p2) {
+      if (authMode === "register" && pin !== pin2) {
         err.textContent = "As senhas não coincidem.";
         return;
       }
-      try {
-        const res = await fetch(`/api/auth/${modoAuth}`, {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({username: u, pin: p})
-        });
-        const data = await res.json();
-        if (!res.ok) { err.textContent = data.detail || "Falha na autenticação."; return; }
-        token = data.token; username = data.username;
-        localStorage.setItem("lol_remote_token", token);
-        localStorage.setItem("lol_remote_user", username);
-        mostrarApp();
-      } catch (e) { err.textContent = "Erro de conexão com o servidor."; }
+      const ep = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const r = await fetch(ep, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, pin }) });
+      const data = await r.json();
+      if (!r.ok) { err.textContent = data.detail || "Erro ao autenticar."; return; }
+      token = data.token;
+      localStorage.setItem("lol_token", token);
+      iniciarApp();
+    }
+
+    function logout() {
+      localStorage.removeItem("lol_token");
+      token = "";
+      if (ws) ws.close();
+      document.getElementById("app-screen").style.display = "none";
+      document.getElementById("auth-screen").style.display = "block";
+    }
+
+    function iniciarApp() {
+      document.getElementById("auth-screen").style.display = "none";
+      document.getElementById("app-screen").style.display = "block";
+      conectarWS();
     }
 
     function conectarWS() {
-      const proto = location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${location.host}/ws/browser?token=${encodeURIComponent(token)}`);
-      ws.onopen = () => {
-        document.getElementById("banner").textContent = "Conectado à VM. Aguardando agente do PC...";
-        ws.send(JSON.stringify({type: "get_runas"}));
-      };
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/browser?token=${encodeURIComponent(token)}`);
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "error") { sair(); return; }
-        if (msg.type === "agent_status") setAgenteStatus(msg.online);
-        if (msg.type === "banner") document.getElementById("banner").textContent = msg.msg;
-        if (msg.type === "runas_data") userRunas = msg.data || {};
-        if (msg.type === "state") { ultimoState = msg.payload; renderEstado(msg.payload); }
+        if (msg.type === "agent_status") {
+          document.getElementById("agent-dot").classList.toggle("on", !!msg.online);
+          document.getElementById("agent-text").textContent = msg.online ? "Agente On" : "Agente Off";
+        } else if (msg.type === "banner") {
+          document.getElementById("banner").textContent = msg.msg;
+        } else if (msg.type === "presets_data") {
+          presets = msg.data || {};
+          renderLobby();
+        } else if (msg.type === "runas_data") {
+          runasConfig = msg.data || {};
+          renderLobby();
+        } else if (msg.type === "runas_catalogo") {
+          runasCatalogo = msg.data || runasCatalogo;
+          renderLobby();
+        } else if (msg.type === "state") {
+          state = msg.payload || state;
+          renderLobby();
+          renderSocial();
+          if (state.ready_popup_active) document.getElementById("modal-ready").classList.add("open");
+          else closeModal("modal-ready");
+        } else if (msg.type === "chat_history" && chatAtivo) {
+          const box = document.getElementById("chat-box");
+          box.innerHTML = (msg.mensagens || []).map(m => `<div class="msg-item ${m.de_mim ? 'me' : ''}">${m.body}</div>`).join("");
+          box.scrollTop = box.scrollHeight;
+        }
       };
       ws.onclose = () => {
-        setAgenteStatus(false);
-        if (token) setTimeout(conectarWS, 2500);
+        if (token) setTimeout(conectarWS, 3000);
       };
     }
 
-    function setAgenteStatus(online) {
-      document.getElementById("dot-agent").classList.toggle("on", online);
-      document.getElementById("lbl-agent").textContent = online ? "Agente Online" : "Agente Offline";
+    function sendCmd(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
     }
 
-    function enviarCmd(obj) {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify(obj));
+    function toggleMenu() { document.getElementById("nav-drawer").classList.toggle("open"); }
+    function switchView(v, btn) {
+      document.getElementById("nav-drawer").classList.remove("open");
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("view-lobby").style.display = v === "lobby" ? "block" : "none";
+      document.getElementById("view-social").style.display = v === "social" ? "block" : "none";
+      document.getElementById("view-config").style.display = v === "config" ? "block" : "none";
+    }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function nomeChampPorId(cid) {
+      const k = Object.keys(presets).find(n => (presets[n] || {}).championId === cid);
+      return k ? k.toUpperCase() : (cid > 0 ? `ID ${cid}` : "VAZIO");
     }
 
-    function alternarAutoAccept() {
-      autoAccept = !autoAccept;
-      document.getElementById("btn-auto").textContent = "Auto-Aceitar: " + (autoAccept ? "ON" : "OFF");
-      enviarCmd({type: "auto_accept", enabled: autoAccept});
-    }
+    function renderLobby() {
+      const modos = state.modos_disponiveis || [];
+      const mObj = modos.find(m => m.key === state.modo_jogo);
+      document.getElementById("mode-pill").textContent = (mObj ? mObj.label : "Jogo Dinâmico") + " ▾";
 
-    function renderEstado(st) {
-      setAgenteStatus(Boolean(st.agente_online));
-      document.getElementById("lbl-lobby").textContent = st.lobby_ativo
-        ? (st.is_leader ? "Líder do Grupo" : "Membro")
-        : "Sem Lobby";
-      autoAccept = Boolean(st.auto_accept_enabled);
-      document.getElementById("btn-auto").textContent = "Auto-Aceitar: " + (autoAccept ? "ON" : "OFF");
-
-      const wrap = document.getElementById("slots-wrap");
-      wrap.innerHTML = "";
-      const slots = (st.slots && st.slots.length) ? st.slots : [{}, {}];
-      slots.slice(0, 2).forEach((sl, idx) => {
-        const ch = champById[Number(sl.championId)] || null;
-        const champName = ch ? ch.name : (sl.championId ? `Champ #${sl.championId}` : "Escolher");
-        const splash = ch
-          ? `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${ch.id}_0.jpg`
-          : "";
-        const rota = (sl.positionPreference || "UNSELECTED").toUpperCase();
-        const s1 = spellInfo(sl.spell1);
-        const s2 = spellInfo(sl.spell2);
-        const pk = parsePerks(sl.perks);
-        const st1 = STYLE_INFO[pk.primary] || {name: "Runas", icon: ""};
-        const st2 = STYLE_INFO[pk.sub] || {name: "Clique p/ trocar", icon: ""};
-
-        const card = document.createElement("div");
-        card.className = "slot-card";
-        card.innerHTML = `
-          <div class="champ-banner" onclick="abrirModalChamp(${idx})">
-            ${splash ? `<img src="${splash}" alt="${champName}" />` : ""}
-            <div class="champ-grad"></div>
-            <div class="champ-name">${champName}</div>
-          </div>
-          <div class="slot-body">
-            <button class="rota-btn" onclick="abrirModalRota(${idx})">${rota}</button>
-            <div class="spells-row">
-              <button class="spell-btn" onclick="abrirModalSpell(${idx}, 1)">
-                ${s1.img ? `<img src="${s1.img}" />` : ""}
-                <span>${s1.name}</span>
-              </button>
-              <button class="spell-btn" onclick="abrirModalSpell(${idx}, 2)">
-                ${s2.img ? `<img src="${s2.img}" />` : ""}
-                <span>${s2.name}</span>
-              </button>
-            </div>
-            <button class="rune-btn" onclick="abrirModalRuna(${idx})">
-              <div class="rune-icons">
-                ${st1.icon ? `<img src="${st1.icon}" />` : ""}
-                ${st2.icon ? `<img src="${st2.icon}" />` : ""}
-              </div>
-              <div class="rune-text">
-                <strong>${st1.name}</strong>
-                <span>${st2.name}</span>
-              </div>
-            </button>
-          </div>
-        `;
-        wrap.appendChild(card);
-      });
-    }
-
-    function fecharModal(ev) {
-      if (ev && ev.target.id !== "modal-bg") return;
-      document.getElementById("modal-bg").classList.add("hidden");
-    }
-
-    function abrirModalChamp(slotIdx) {
-      champModalSlot = slotIdx;
-      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Escolher Campeão`;
-      document.getElementById("modal-search-wrap").classList.remove("hidden");
-      document.getElementById("modal-search").value = "";
-      filtrarChamps();
-      document.getElementById("modal-bg").classList.remove("hidden");
-    }
-
-    function filtrarChamps() {
-      const q = document.getElementById("modal-search").value.toLowerCase().trim();
-      const body = document.getElementById("modal-body");
-      const lista = champList.filter(c => c.name.toLowerCase().includes(q));
-      body.innerHTML = `<div class="champ-grid">${lista.map(c => `
-        <div class="champ-item" onclick="enviarCmd({type:'trocar_campeao', slot:${champModalSlot}, championId:${c.key}}); fecharModal();">
-          <img src="${DDRAGON}/img/champion/${c.image.full}" />
-          <div>${c.name}</div>
-        </div>
-      `).join("")}</div>`;
-    }
-
-    function abrirModalRota(slotIdx) {
-      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Escolher Rota`;
-      document.getElementById("modal-search-wrap").classList.add("hidden");
-      document.getElementById("modal-body").innerHTML = `<div class="list-grid">${POSICOES.map(r => `
-        <div class="list-item" onclick="enviarCmd({type:'trocar_rota', slot:${slotIdx}, rota:'${r}'}); fecharModal();">${r}</div>
-      `).join("")}</div>`;
-      document.getElementById("modal-bg").classList.remove("hidden");
-    }
-
-    function abrirModalSpell(slotIdx, which) {
-      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Feitiço ${which}`;
-      document.getElementById("modal-search-wrap").classList.add("hidden");
-      document.getElementById("modal-body").innerHTML = `<div class="list-grid">${SPELLS.map(s => `
-        <div class="list-item" onclick="enviarCmd({type:'trocar_spell', slot:${slotIdx}, spell_slot:${which}, spellId:${s.id}}); fecharModal();">
-          <img src="${s.img}" /><span>${s.name}</span>
-        </div>
-      `).join("")}</div>`;
-      document.getElementById("modal-bg").classList.remove("hidden");
-    }
-
-    function abrirModalRuna(slotIdx) {
-      document.getElementById("modal-title").textContent = `Slot ${slotIdx} · Runas Salvas`;
-      document.getElementById("modal-search-wrap").classList.add("hidden");
-      const chaves = Object.keys(userRunas || {});
-      if (!chaves.length) {
-        document.getElementById("modal-body").innerHTML = `<p style="color:var(--muted);">Nenhuma runa salva em runas_slots.json.</p>`;
+      const br = document.getElementById("block-reason");
+      if (state.conflitos && state.conflitos.length) {
+        br.style.display = "block";
+        br.textContent = state.conflitos.join(" • ");
       } else {
-        document.getElementById("modal-body").innerHTML = `<div class="list-grid">${chaves.map(k => {
-          const item = userRunas[k];
-          const label = item.name || `Runa ${k}`;
-          return `<div class="list-item" onclick='enviarCmd({type:"trocar_runa", slot:${slotIdx}, perks:${JSON.stringify(JSON.stringify(item))}}); fecharModal();'>${label}</div>`;
-        }).join("")}</div>`;
+        br.style.display = "none";
       }
-      document.getElementById("modal-bg").classList.remove("hidden");
+
+      const btnQ = document.getElementById("btn-main-queue");
+      btnQ.textContent = state.is_leader ? "ENCONTRAR PARTIDA" : "PRONTO";
+      btnQ.disabled = !!state.acao_bloqueada;
+
+      const slotsEl = document.getElementById("slots-container");
+      const draftEl = document.getElementById("draft-container");
+      if (state.modo_jogo !== "dinamico" && state.lobby_ativo) {
+        slotsEl.style.display = "none";
+        draftEl.style.display = "flex";
+        draftEl.innerHTML = (state.elenco_time || []).map(m => `
+          <div class="draft-member-row">
+            <div><strong>${m.nome}</strong> ${m.eh_voce ? '(Você)' : ''} ${m.is_leader ? '👑' : ''}</div>
+            <div>${(m.lanes || []).map(l => `<span class="lane-chip">${l}</span>`).join(" ")}</div>
+          </div>`).join("");
+      } else {
+        slotsEl.style.display = "grid";
+        draftEl.style.display = "none";
+        const slots = state.slots && state.slots.length ? state.slots : [{championId:0,positionPreference:"MIDDLE",spell1:4,spell2:12},{championId:0,positionPreference:"TOP",spell1:4,spell2:12}];
+        slotsEl.innerHTML = slots.slice(0, 2).map((s, idx) => {
+          const cid = s.championId || 0;
+          const cname = nomeChampPorId(cid);
+          const rota = (s.positionPreference || "TOP").toUpperCase();
+          const ehPrio = (state.priority_positions || []).includes(rota);
+          const sp1 = SPELLS[s.spell1 || 4] || SPELLS[4];
+          const sp2 = SPELLS[s.spell2 || 12] || SPELLS[12];
+          const rCfg = runasConfig[`slot_${idx}`] || {};
+          const pInfo = (runasCatalogo.perkInfo || {})[(rCfg.selectedPerkIds || [])[0]] || {};
+          const sStyle = (runasCatalogo.styles || []).find(st => st.id === rCfg.subStyleId) || {};
+          return `
+            <div class="slot-card">
+              <div class="champ-box" onclick="openChampPicker(${idx})">
+                <img src="${cid > 0 ? DDRAGON+'/img/champion/'+cname+'.png' : ''}" onerror="this.style.opacity=0" />
+                <div class="champ-label">${cname}</div>
+              </div>
+              <button class="role-btn" onclick="openRolePicker(${idx})">
+                ${ehPrio ? '<span class="role-prio"></span>' : ''}${rota}
+              </button>
+              <div class="spells-row">
+                <button class="spell-btn" onclick="openSpellPicker(${idx}, 1, '${rota}')">
+                  <img src="${DDRAGON}/img/spell/${sp1.img}.png" />${sp1.name}
+                </button>
+                <button class="spell-btn" onclick="openSpellPicker(${idx}, 2, '${rota}')">
+                  <img src="${DDRAGON}/img/spell/${sp2.img}.png" />${sp2.name}
+                </button>
+              </div>
+              <div class="runes-strip" onclick="openRunasModal(${idx})">
+                <div class="rune-emblem">
+                  <img class="rune-emblem-main" src="${pInfo.icon || ''}" onerror="this.style.opacity=0" />
+                  <img class="rune-emblem-sub" src="${sStyle.icon || ''}" onerror="this.style.opacity=0" />
+                </div>
+                <div class="rune-strip-info">
+                  <div class="rune-strip-title">${rCfg.nome || 'Runa Slot '+(idx+1)}</div>
+                  <div class="rune-strip-sub">${pInfo.name || 'Configurar'}</div>
+                </div>
+              </div>
+            </div>`;
+        }).join("");
+      }
+
+      const cBox = document.getElementById("colegas-box");
+      if (state.colegas && state.colegas.length) {
+        cBox.style.display = "block";
+        document.getElementById("colegas-list").innerHTML = state.colegas.map(c =>
+          `<div class="friend-row"><span>${c.nome}</span><span style="font-size:0.75rem;color:var(--muted);">${(c.lanes||[]).join(" / ")}</span></div>`
+        ).join("");
+      } else {
+        cBox.style.display = "none";
+      }
     }
 
-    if (token) mostrarApp();
+    function renderSocial() {
+      const list = document.getElementById("friends-list");
+      const amigos = state.amigos_online || [];
+      if (!amigos.length) {
+        list.innerHTML = `<div style="color:var(--muted); font-size:0.84rem;">Nenhum amigo online.</div>`;
+        return;
+      }
+      list.innerHTML = amigos.map(a => `
+        <div class="friend-row">
+          <div><strong>${a.nome}</strong><div style="font-size:0.7rem;color:var(--muted);">${a.status}</div></div>
+          <div class="friend-actions">
+            <button class="btn-sm" onclick='abrirChat(${JSON.stringify(a)})'>Chat</button>
+            <button class="btn-sm" onclick='sendCmd({type:"invite_friend", nome:${JSON.stringify(a.nome)}, puuid:${JSON.stringify(a.puuid)}, summoner_id:${a.summoner_id||0}})'>Convidar</button>
+          </div>
+        </div>`).join("");
+    }
+
+    function openModeModal() {
+      document.getElementById("picker-title").textContent = "Escolher Modo de Jogo";
+      document.getElementById("picker-grid").innerHTML = (state.modos_disponiveis || []).map(m =>
+        `<div class="opt-card" onclick="sendCmd({type:'selecionar_modo', modo:'${m.key}'}); closeModal('modal-picker')">${m.label}</div>`
+      ).join("");
+      document.getElementById("modal-picker").classList.add("open");
+    }
+
+    function openChampPicker(slot) {
+      document.getElementById("picker-title").textContent = `Campeão (Slot ${slot})`;
+      const keys = Object.keys(presets);
+      document.getElementById("picker-grid").innerHTML = keys.length
+        ? keys.map(k => `<div class="opt-card" onclick="sendCmd({type:'trocar_campeao', slot:${slot}, nome:'${k}'}); closeModal('modal-picker')">${k.toUpperCase()}</div>`).join("")
+        : `<div style="grid-column:1/-1;color:var(--muted);font-size:0.82rem;">Nenhum preset salvo ainda. Use Config → Salvar Slot 0.</div>`;
+      document.getElementById("modal-picker").classList.add("open");
+    }
+
+    function openRolePicker(slot) {
+      document.getElementById("picker-title").textContent = `Rota (Slot ${slot})`;
+      document.getElementById("picker-grid").innerHTML = POSICOES.map(r =>
+        `<div class="opt-card" onclick="sendCmd({type:'trocar_rota', slot:${slot}, rota:'${r}'}); closeModal('modal-picker')">${r}</div>`
+      ).join("");
+      document.getElementById("modal-picker").classList.add("open");
+    }
+
+    function openSpellPicker(slot, spIdx, rota) {
+      document.getElementById("picker-title").textContent = `Feitiço ${spIdx} (Slot ${slot})`;
+      document.getElementById("picker-grid").innerHTML = Object.entries(SPELLS)
+        .filter(([id]) => rota === "JUNGLE" || Number(id) !== 11)
+        .map(([id, info]) => `<div class="opt-card" onclick="sendCmd({type:'trocar_spell', slot:${slot}, spell_index:${spIdx}, spell_id:${id}}); closeModal('modal-picker')"><img src="${DDRAGON}/img/spell/${info.img}.png" />${info.name}</div>`)
+        .join("");
+      document.getElementById("modal-picker").classList.add("open");
+    }
+
+    function cliqueBotaoFila() {
+      if (state.is_leader) document.getElementById("modal-queue-mode").classList.add("open");
+      else sendCmd({ type: "pronto" });
+    }
+    function iniciarFilaComModo(auto) {
+      closeModal("modal-queue-mode");
+      sendCmd({ type: "auto_accept", enabled: auto });
+      sendCmd({ type: "fila_entrar" });
+    }
+
+    function abrirChat(amigo) {
+      chatAtivo = amigo;
+      document.getElementById("chat-title").textContent = `Chat · ${amigo.nome}`;
+      document.getElementById("modal-chat").classList.add("open");
+      const pull = () => sendCmd({ type: "get_chat_history", conv_id: amigo.conv_id, puuid: amigo.puuid });
+      pull();
+      if (chatTimer) clearInterval(chatTimer);
+      chatTimer = setInterval(pull, 2500);
+    }
+    function fecharChat() {
+      if (chatTimer) clearInterval(chatTimer);
+      chatAtivo = null;
+      closeModal("modal-chat");
+    }
+    function enviarMsgChat() {
+      if (!chatAtivo) return;
+      const inp = document.getElementById("chat-input");
+      const texto = inp.value.trim();
+      if (!texto) return;
+      sendCmd({ type: "send_chat_message", conv_id: chatAtivo.conv_id, puuid: chatAtivo.puuid, nome: chatAtivo.nome, texto });
+      inp.value = "";
+    }
+
+    function openRunasModal(slot) {
+      const key = `slot_${slot}`;
+      const atual = runasConfig[key] || { slot, nome: `Runa Slot ${slot+1}`, primaryStyleId: 8000, subStyleId: 8100, selectedPerkIds: [8005,9111,9104,8014,8139,8135,5005,5008,5011] };
+      runaEditando = JSON.parse(JSON.stringify(atual));
+      renderRunasModal();
+      document.getElementById("modal-runas").classList.add("open");
+    }
+    function renderRunasModal() {
+      const body = document.getElementById("runas-body");
+      const styles = runasCatalogo.styles || [];
+      const prim = styles.find(s => s.id === runaEditando.primaryStyleId) || styles[0];
+      const sub = styles.find(s => s.id === runaEditando.subStyleId) || styles[1];
+      let html = `<div style="font-size:0.76rem;color:var(--muted);">Primária</div><div class="rune-row">` +
+        styles.map(st => `<div class="rune-chip ${st.id===runaEditando.primaryStyleId?'sel':''}" onclick="runaEditando.primaryStyleId=${st.id};renderRunasModal()"><img src="${st.icon}" /></div>`).join("") + `</div>`;
+      if (prim) {
+        prim.slots.forEach((sl, idx) => {
+          html += `<div class="rune-row">` + sl.runes.map(rk => `<div class="rune-chip ${runaEditando.selectedPerkIds[idx]===rk.id?'sel':''}" onclick="runaEditando.selectedPerkIds[${idx}]=${rk.id};renderRunasModal()"><img src="${rk.icon}" title="${rk.name}" /></div>`).join("") + `</div>`;
+        });
+      }
+      html += `<div style="font-size:0.76rem;color:var(--muted);margin-top:8px;">Secundária</div><div class="rune-row">` +
+        styles.filter(st => st.id !== runaEditando.primaryStyleId).map(st => `<div class="rune-chip ${st.id===runaEditando.subStyleId?'sel':''}" onclick="runaEditando.subStyleId=${st.id};renderRunasModal()"><img src="${st.icon}" /></div>`).join("") + `</div>`;
+      if (sub) {
+        sub.slots.slice(1).forEach((sl, idx) => {
+          const pIdx = 4 + (idx % 2);
+          html += `<div class="rune-row">` + sl.runes.map(rk => `<div class="rune-chip ${runaEditando.selectedPerkIds[pIdx]===rk.id?'sel':''}" onclick="runaEditando.selectedPerkIds[${pIdx}]=${rk.id};renderRunasModal()"><img src="${rk.icon}" title="${rk.name}" /></div>`).join("") + `</div>`;
+        });
+      }
+      html += `<div style="font-size:0.76rem;color:var(--muted);margin-top:8px;">Fragmentos</div>`;
+      (runasCatalogo.fragmentRows || []).forEach((row, rIdx) => {
+        const fIdx = 6 + rIdx;
+        html += `<div class="rune-row">` + row.map(it => `<button class="btn-sm" style="${runaEditando.selectedPerkIds[fIdx]===it.id?'border-color:var(--blue);background:#1b3644;':''}" onclick="runaEditando.selectedPerkIds[${fIdx}]=${it.id};renderRunasModal()">${it.name}</button>`).join("") + `</div>`;
+      });
+      body.innerHTML = html;
+    }
+    function salvarRunasModal() {
+      const key = `slot_${runaEditando.slot}`;
+      sendCmd({ type: "salvar_runa", slot_key: key, config: runaEditando });
+      closeModal("modal-runas");
+    }
+
+    if (token) iniciarApp();
   </script>
 </body>
 </html>
@@ -977,4 +1262,4 @@ HTML_PAGE = """<!doctype html>
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return HTML_PAGE
+    return HTMLResponse(content=HTML_PAGE)
