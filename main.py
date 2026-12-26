@@ -841,7 +841,7 @@ HTML_PAGE = r"""<!doctype html>
     }
     .cs-ban-chip.done { border-color: var(--danger); }
     .cs-ban-chip img { width: 100%; height: 100%; object-fit: cover; }
-    .cs-action-bar { border-top: 1px solid var(--border); padding-top: 10px; }
+    .cs-action-bar { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
   </style>
 </head>
 <body>
@@ -918,6 +918,8 @@ HTML_PAGE = r"""<!doctype html>
           <button id="cs-btn-confirm" type="button" class="btn-sm" style="padding:10px 12px; border-color:var(--success);" onclick="confirmarAcaoChampSelect()">Confirmar</button>
         </div>
       </div>
+
+      <div id="cs-loadout-bar" class="cs-action-bar" style="display:none;"></div>
     </div>
 
     <!-- CONVITES RECEBIDOS -->
@@ -1053,6 +1055,8 @@ HTML_PAGE = r"""<!doctype html>
     let slotPickerAtual = 0;
     let pickerModo = "slot";
     let draftLaneIndiceEditando = 0;
+    let csLoadoutModo = false;
+    let csRotaAtual = "";
 
     function togglePw(id) {
       const el = document.getElementById(id);
@@ -1305,6 +1309,52 @@ HTML_PAGE = r"""<!doctype html>
       } else {
         actionBar.style.display = "none";
       }
+
+      const loadoutBar = document.getElementById("cs-loadout-bar");
+      const permiteLoadoutDraft =
+        state.modo_jogo !== "dinamico" && state.modo_jogo !== "aram_desordem";
+
+      if (loadoutBar) {
+        if (!permiteLoadoutDraft) {
+          loadoutBar.style.display = "none";
+          loadoutBar.innerHTML = "";
+        } else {
+          const eu = (cs.myTeam || []).find(m => m && m.eh_voce) || {};
+          csRotaAtual = (eu.assignedPosition || "").toUpperCase();
+          const spIds = Array.isArray(cs.mySpells) && cs.mySpells.length >= 2
+            ? cs.mySpells
+            : [((state.slots && state.slots[0]) || {}).spell1 || 4, ((state.slots && state.slots[0]) || {}).spell2 || 12];
+          const sp1 = SPELLS[spIds[0]] || SPELLS[4];
+          const sp2 = SPELLS[spIds[1]] || SPELLS[12];
+          const rCfg = runasConfig["slot_0"] || {};
+          const pInfo = (runasCatalogo.perkInfo || {})[(rCfg.selectedPerkIds || [])[0]] || {};
+          const sStyle = (runasCatalogo.styles || []).find(st => st.id === rCfg.subStyleId) || {};
+
+          loadoutBar.style.display = "block";
+          loadoutBar.innerHTML = `
+            <div style="font-size:0.74rem;font-weight:800;color:var(--muted);margin-bottom:6px;">
+              FEITIÇOS E RUNAS (PICK)${csRotaAtual ? ` · ${csRotaAtual}` : ""}
+            </div>
+            <div class="spells-row" style="padding:0;background:transparent;">
+              <button type="button" class="spell-btn" onclick="openSpellPicker(0, 1, '${csRotaAtual}', true)">
+                <img src="${DDRAGON}/img/spell/${sp1.img}.png" />${sp1.name}
+              </button>
+              <button type="button" class="spell-btn" onclick="openSpellPicker(0, 2, '${csRotaAtual}', true)">
+                <img src="${DDRAGON}/img/spell/${sp2.img}.png" />${sp2.name}
+              </button>
+            </div>
+            <div class="runes-strip" style="margin:8px 0 0;" onclick="openRunasModal(0, true)">
+              <div class="rune-emblem">
+                <img class="rune-emblem-main" src="${pInfo.icon || ''}" onerror="this.style.opacity=0" />
+                <img class="rune-emblem-sub" src="${sStyle.icon || ''}" onerror="this.style.opacity=0" />
+              </div>
+              <div class="rune-strip-info">
+                <div class="rune-strip-title">${rCfg.nome || 'Runa Slot 1'}</div>
+                <div class="rune-strip-sub">${pInfo.name || 'Configurar no Pick'}</div>
+              </div>
+            </div>`;
+        }
+      }
     }
 
     function obterLanesAtuaisDraft() {
@@ -1352,7 +1402,6 @@ HTML_PAGE = r"""<!doctype html>
     }
 
     function renderLobby() {
-      // Banner de partida em andamento
       const matchBanner = document.getElementById("match-status-banner");
       if (state.em_partida) {
         const faseTxt = state.gameflow_phase && state.gameflow_phase !== "None"
@@ -1367,7 +1416,6 @@ HTML_PAGE = r"""<!doctype html>
 
       renderChampSelect();
 
-      // Esconde tudo do lobby (líder, rotas, slots, colegas) quando estiver em partida / Champ Select
       const lobbyStage = document.querySelector(".lobby-stage");
       const cBox = document.getElementById("colegas-box");
       if (state.em_partida) {
@@ -1378,7 +1426,6 @@ HTML_PAGE = r"""<!doctype html>
         if (lobbyStage) lobbyStage.style.display = "block";
       }
 
-      // Convites recebidos
       const invBox = document.getElementById("invites-box");
       const convites = state.convites_recebidos || [];
       if (convites.length) {
@@ -1526,7 +1573,6 @@ HTML_PAGE = r"""<!doctype html>
         }).join("");
       }
 
-      // Colegas no grupo (somente no lobby)
       if (cBox) {
         if (state.colegas && state.colegas.length) {
           cBox.style.display = "block";
@@ -1607,7 +1653,7 @@ HTML_PAGE = r"""<!doctype html>
       setTimeout(() => search.focus(), 80);
     }
 
-function filtrarChamps(termo) {
+    function filtrarChamps(termo) {
       const q = (termo || "").trim().toLowerCase();
       const keys = Object.keys(presets)
         .filter(k => k.toLowerCase().includes(q))
@@ -1644,12 +1690,19 @@ function filtrarChamps(termo) {
       document.getElementById("modal-picker").classList.add("open");
     }
 
-    function openSpellPicker(slot, spIdx, rota) {
+    function openSpellPicker(slot, spIdx, rota, isChampSelect = false) {
+      csLoadoutModo = !!isChampSelect;
       document.getElementById("picker-search").style.display = "none";
-      document.getElementById("picker-title").textContent = `Feitiço ${spIdx} (Slot ${slot})`;
+      document.getElementById("picker-title").textContent =
+        isChampSelect ? `Feitiço ${spIdx} (Champ Select)` : `Feitiço ${spIdx} (Slot ${slot})`;
       document.getElementById("picker-grid").innerHTML = Object.entries(SPELLS)
         .filter(([id]) => rota === "JUNGLE" || Number(id) !== 11)
-        .map(([id, info]) => `<div class="opt-card" onclick="sendCmd({type:'trocar_spell', slot:${slot}, spell_index:${spIdx}, spell_id:${id}}); closeModal('modal-picker')"><img src="${DDRAGON}/img/spell/${info.img}.png" />${info.name}</div>`)
+        .map(([id, info]) => {
+          const cmd = isChampSelect
+            ? `sendCmd({type:'trocar_spell', slot:0, spell_index:${spIdx}, spell_id:${id}, champ_select:true}); closeModal('modal-picker')`
+            : `sendCmd({type:'trocar_spell', slot:${slot}, spell_index:${spIdx}, spell_id:${id}}); closeModal('modal-picker')`;
+          return `<div class="opt-card" onclick="${cmd}"><img src="${DDRAGON}/img/spell/${info.img}.png" />${info.name}</div>`;
+        })
         .join("");
       document.getElementById("modal-picker").classList.add("open");
     }
@@ -1687,7 +1740,8 @@ function filtrarChamps(termo) {
       inp.value = "";
     }
 
-    function openRunasModal(slot) {
+    function openRunasModal(slot, isChampSelect = false) {
+      csLoadoutModo = !!isChampSelect;
       const key = `slot_${slot}`;
       const atual = runasConfig[key] || { slot, nome: `Runa Slot ${slot+1}`, primaryStyleId: 8000, subStyleId: 8100, selectedPerkIds: [8005,9111,9104,8014,8139,8135,5005,5008,5011] };
       runaEditando = JSON.parse(JSON.stringify(atual));
@@ -1723,7 +1777,8 @@ function filtrarChamps(termo) {
     }
     function salvarRunasModal() {
       const key = `slot_${runaEditando.slot}`;
-      sendCmd({ type: "salvar_runa", slot_key: key, config: runaEditando });
+      sendCmd({ type: "salvar_runa", slot_key: key, config: runaEditando, champ_select: csLoadoutModo });
+      csLoadoutModo = false;
       closeModal("modal-runas");
     }
 
