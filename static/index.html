@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LoL Remote — PadulaTech</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #19222c;
+      --border: #283645;
+      --text: #e6edf3;
+      --muted: #8b9eb0;
+      --accent: #0ac8b9;
+      --danger: #e84057;
+      --warn: #f0b232;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: #232d38;
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+    .dot.online { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .dot.connecting { background: var(--warn); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      font-size: 0.95rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button {
+      background: #243342;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: #2d4052; border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #0b1015;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button.danger { border-color: var(--danger); color: #ff8e9d; }
+    .log {
+      background: #0a0e12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 220px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #c5d1de;
+    }
+    .log-entry { margin-bottom: 4px; }
+    .ts { color: var(--muted); margin-right: 6px; }
+    .ok { color: var(--accent); }
+    .err { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>LoL Remote Server</h1>
+      <div class="badge">
+        <span id="ws-dot" class="dot"></span>
+        <span id="ws-status">Desconectado</span>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>Conexão</h2>
+      <div class="row">
+        <button class="primary" onclick="connectWS()">Conectar WebSocket</button>
+        <button onclick="disconnectWS()">Desconectar</button>
+        <button onclick="pingServer()">Testar Ping</button>
+        <button onclick="clearLog()" class="danger">Limpar Log</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Comandos Rápidos</h2>
+      <div class="row">
+        <button onclick="sendCommand('status')">Status do Client</button>
+        <button onclick="sendCommand('accept_queue')">Aceitar Fila</button>
+        <button onclick="sendCommand('dodge')">Sair da Seleção</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Log de Eventos</h2>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+
+  <script>
+    let ws = null;
+
+    function log(msg, cls = "") {
+      const box = document.getElementById("log");
+      const time = new Date().toLocaleTimeString("pt-BR");
+      const div = document.createElement("div");
+      div.className = "log-entry " + cls;
+      div.innerHTML = `<span class="ts">[${time}]</span>${msg}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function setStatus(state, text) {
+      const dot = document.getElementById("ws-dot");
+      dot.className = "dot " + state;
+      document.getElementById("ws-status").textContent = text;
+    }
+
+    function getWsUrl() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${location.host}/ws`;
+    }
+
+    function connectWS() {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        log("WebSocket já está aberto ou conectando.");
+        return;
+      }
+      const url = getWsUrl();
+      setStatus("connecting", "Conectando...");
+      log(`Conectando em ${url}...`);
+      ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        setStatus("online", "Conectado");
+        log("Conexão WebSocket estabelecida.", "ok");
+      };
+
+      ws.onmessage = (event) => {
+        log(`Servidor: ${event.data}`);
+      };
+
+      ws.onerror = () => {
+        log("Erro na conexão WebSocket.", "err");
+      };
+
+      ws.onclose = () => {
+        setStatus("", "Desconectado");
+        log("Conexão encerrada.");
+      };
+    }
+
+    function disconnectWS() {
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+    }
+
+    function sendCommand(action) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        log("Conecte ao WebSocket antes de enviar comandos.", "err");
+        return;
+      }
+      const payload = JSON.stringify({ type: "command", action });
+      ws.send(payload);
+      log(`Enviado: ${payload}`);
+    }
+
+    function pingServer() {
+      sendCommand("ping");
+    }
+
+    function clearLog() {
+      document.getElementById("log").innerHTML = "";
+    }
+
+    // Tenta conectar automaticamente ao abrir a página
+    window.addEventListener("load", connectWS);
+  </script>
+</body>
+</html>
