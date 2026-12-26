@@ -832,6 +832,12 @@ HTML_PAGE = """<!doctype html>
     <div id="banner">Conectado ao servidor. Aguardando agente do PC...</div>
     <div id="block-reason"></div>
 
+    <!-- CONVITES RECEBIDOS -->
+    <div id="invites-box" class="panel-box" style="display:none; border-color:var(--blue);">
+      <div class="panel-title">Convites Recebidos</div>
+      <div id="invites-list"></div>
+    </div>
+
     <!-- VIEW LOBBY -->
     <div id="view-lobby">
       <div class="lobby-stage">
@@ -942,7 +948,12 @@ HTML_PAGE = """<!doctype html>
     let authMode = "login";
     let token = localStorage.getItem("lol_token") || "";
     let ws = null;
-    let state = { lobby_ativo: false, is_leader: true, modo_jogo: "dinamico", modos_disponiveis: [], slots: [], priority_positions: [], colegas: [], amigos_online: [], conflitos: [], elenco_time: [] };
+    let state = {
+      lobby_ativo: false, is_leader: true, modo_jogo: "dinamico",
+      modos_disponiveis: [], slots: [], priority_positions: [],
+      colegas: [], amigos_online: [], conflitos: [], elenco_time: [],
+      convites_recebidos: []
+    };
     let presets = {};
     let runasConfig = {};
     let runasCatalogo = { styles: [], perkInfo: {}, fragmentRows: [] };
@@ -1085,6 +1096,26 @@ HTML_PAGE = """<!doctype html>
     }
 
     function renderLobby() {
+      // Convites recebidos
+      const invBox = document.getElementById("invites-box");
+      const convites = state.convites_recebidos || [];
+      if (convites.length) {
+        invBox.style.display = "block";
+        document.getElementById("invites-list").innerHTML = convites.map(inv => `
+          <div class="friend-row">
+            <div>
+              <strong>${inv.fromSummonerName || "Convite"}</strong>
+              <div style="font-size:0.7rem;color:var(--muted);">${inv.gameMode || "Lobby"}</div>
+            </div>
+            <div class="friend-actions">
+              <button class="btn-sm" style="border-color:var(--success);" onclick='sendCmd({type:"invite_action", invitationId:${JSON.stringify(inv.invitationId)}, action:"accept"})'>Aceitar</button>
+              <button class="btn-sm" style="border-color:var(--danger);" onclick='sendCmd({type:"invite_action", invitationId:${JSON.stringify(inv.invitationId)}, action:"decline"})'>Recusar</button>
+            </div>
+          </div>`).join("");
+      } else {
+        invBox.style.display = "none";
+      }
+
       const modos = state.modos_disponiveis || [];
       const mObj = modos.find(m => m.key === state.modo_jogo);
       document.getElementById("mode-pill").textContent = (mObj ? mObj.label : "Jogo Dinâmico") + " ▾";
@@ -1157,12 +1188,30 @@ HTML_PAGE = """<!doctype html>
         }).join("");
       }
 
+      // Colegas no grupo com ícones e nomes dos campeões
       const cBox = document.getElementById("colegas-box");
       if (state.colegas && state.colegas.length) {
         cBox.style.display = "block";
-        document.getElementById("colegas-list").innerHTML = state.colegas.map(c =>
-          `<div class="friend-row"><span>${c.nome}</span><span style="font-size:0.75rem;color:var(--muted);">${(c.lanes||[]).join(" / ")}</span></div>`
-        ).join("");
+        document.getElementById("colegas-list").innerHTML = state.colegas.map(c => {
+          const ids = c.champion_ids || c.champions || [];
+          const champsHtml = ids.filter(id => id > 0).map(id => {
+            const cname = nomeChampPorId(id);
+            const imgName = formatarNomeDDragon(cname);
+            const src = imgName ? `${DDRAGON}/img/champion/${imgName}.png` : "";
+            return `<img src="${src}" title="${cname}" onerror="this.style.opacity=0" style="width:28px;height:28px;border-radius:6px;border:1px solid var(--gold);object-fit:cover;" />`;
+          }).join("");
+          const nomesChamps = ids.filter(id => id > 0).map(id => nomeChampPorId(id)).join(" / ");
+          return `<div class="friend-row" style="gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <div style="display:flex;gap:4px;flex-shrink:0;">${champsHtml}</div>
+              <div style="min-width:0;">
+                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;">${c.nome}</div>
+                ${nomesChamps ? `<div style="font-size:0.68rem;color:var(--gold-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nomesChamps}</div>` : ''}
+              </div>
+            </div>
+            <span style="font-size:0.75rem;color:var(--muted);flex-shrink:0;">${(c.lanes||[]).join(" / ")}</span>
+          </div>`;
+        }).join("");
       } else {
         cBox.style.display = "none";
       }
