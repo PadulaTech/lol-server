@@ -772,7 +772,12 @@ HTML_PAGE = """<!doctype html>
     .rune-strip-sub { font-size: 0.65rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .draft-roster-box { background: #0d1219; border: 1px solid #26354a; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .draft-member-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #131b26; border: 1px solid #243347; border-radius: 9px; padding: 8px 10px; }
-    .lane-chip { font-size: 0.68rem; font-weight: 800; padding: 3px 7px; border-radius: 6px; background: #1b2838; border: 1px solid var(--gold); color: var(--gold-bright); }
+    .lane-chip {
+      font-size: 0.68rem; font-weight: 800; padding: 4px 8px; border-radius: 6px;
+      background: #1b2838; border: 1px solid var(--gold); color: var(--gold-bright);
+    }
+    .lane-chip.btn-lane { cursor: pointer; }
+    .lane-chip.btn-lane:hover { background: #24364d; border-color: var(--gold-bright); }
     .queue-bar { margin-top: 14px; display: flex; align-items: center; gap: 10px; }
     .btn-x { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--border); background: var(--panel-2); color: var(--text); font-weight: 900; font-size: 1.1rem; cursor: pointer; }
     .btn-main-queue {
@@ -1046,6 +1051,7 @@ HTML_PAGE = """<!doctype html>
     let runaEditando = null;
     let slotPickerAtual = 0;
     let pickerModo = "slot";
+    let draftLaneIndiceEditando = 0;
 
     function togglePw(id) {
       const el = document.getElementById(id);
@@ -1300,6 +1306,50 @@ HTML_PAGE = """<!doctype html>
       }
     }
 
+    function obterLanesAtuaisDraft() {
+      const eu = (state.elenco_time || []).find(m => m && m.eh_voce) || {};
+      const lanes = Array.isArray(eu.lanes) ? eu.lanes.filter(l => POSICOES.includes(l)) : [];
+      const prim = lanes[0] || "BOTTOM";
+      const sec = (lanes[1] && lanes[1] !== prim)
+        ? lanes[1]
+        : (prim !== "UTILITY" ? "UTILITY" : "BOTTOM");
+      return [prim, sec];
+    }
+
+    function openDraftLanePicker(laneIdx) {
+      draftLaneIndiceEditando = laneIdx === 1 ? 1 : 0;
+      const [primAtual, secAtual] = obterLanesAtuaisDraft();
+      const prios = state.priority_positions || [];
+      document.getElementById("picker-search").style.display = "none";
+      document.getElementById("picker-title").textContent =
+        draftLaneIndiceEditando === 0 ? "Rota Primária" : "Rota Secundária";
+
+      document.getElementById("picker-grid").innerHTML = POSICOES.map(r => {
+        const ehPrio = prios.includes(r);
+        let novaPrim = primAtual;
+        let novaSec = secAtual;
+        if (draftLaneIndiceEditando === 0) {
+          novaPrim = r;
+          if (novaSec === novaPrim) {
+            novaSec = primAtual && primAtual !== novaPrim
+              ? primAtual
+              : (POSICOES.find(x => x !== novaPrim) || "UTILITY");
+          }
+        } else {
+          novaSec = r;
+          if (novaSec === novaPrim) {
+            novaPrim = secAtual && secAtual !== novaSec
+              ? secAtual
+              : (POSICOES.find(x => x !== novaSec) || "BOTTOM");
+          }
+        }
+        return `<div class="opt-card" style="display:flex;align-items:center;justify-content:center;gap:6px;${ehPrio ? 'border-color:var(--blue);' : ''}" onclick="sendCmd({type:'trocar_rota_draft', primary:'${novaPrim}', secondary:'${novaSec}'}); closeModal('modal-picker')">
+          ${ehPrio ? '<span class="role-prio" style="flex-shrink:0;"></span>' : ''}${r}
+        </div>`;
+      }).join("");
+      document.getElementById("modal-picker").classList.add("open");
+    }
+
     function renderLobby() {
       // Banner de partida em andamento
       const matchBanner = document.getElementById("match-status-banner");
@@ -1370,11 +1420,17 @@ HTML_PAGE = """<!doctype html>
       if (state.modo_jogo !== "dinamico" && state.lobby_ativo) {
         slotsEl.style.display = "none";
         draftEl.style.display = "flex";
-        draftEl.innerHTML = (state.elenco_time || []).map(m => `
+        draftEl.innerHTML = (state.elenco_time || []).map(m => {
+          const lanesHtml = m.eh_voce
+            ? `<span class="lane-chip btn-lane" title="Alterar rota primária" onclick="openDraftLanePicker(0)">${(m.lanes && m.lanes[0]) || "BOTTOM"} ▾</span>
+               <span class="lane-chip btn-lane" title="Alterar rota secundária" onclick="openDraftLanePicker(1)">${(m.lanes && m.lanes[1]) || "UTILITY"} ▾</span>`
+            : (m.lanes || []).map(l => `<span class="lane-chip">${l}</span>`).join(" ");
+          return `
           <div class="draft-member-row">
             <div><strong>${m.nome}</strong> ${m.eh_voce ? '(Você)' : ''} ${m.is_leader ? '👑' : ''}</div>
-            <div>${(m.lanes || []).map(l => `<span class="lane-chip">${l}</span>`).join(" ")}</div>
-          </div>`).join("");
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">${lanesHtml}</div>
+          </div>`;
+        }).join("");
       } else {
         slotsEl.style.display = "grid";
         draftEl.style.display = "none";
@@ -1630,3 +1686,4 @@ HTML_PAGE = """<!doctype html>
 @app.get("/", response_class=HTMLResponse)
 def index():
     return HTMLResponse(content=HTML_PAGE)
+```[cite: 4]
