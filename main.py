@@ -7,6 +7,7 @@ import secrets
 import sqlite3
 import time
 from typing import Dict, Set
+from fastapi.middleware.cors import CORSMiddleware
 
 import requests
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -65,6 +66,19 @@ def _carregar_template_json(path: str) -> dict:
     except Exception:
         return {}
 
+app = FastAPI(title="LoL Remote Control")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://padulatech.com.br",
+        "https://www.padulatech.com.br",
+        "https://lol.padulatech.com.br",
+    ],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 DEFAULT_PRESETS_DATA = _carregar_template_json(DEFAULT_PRESETS_PATH)
 DEFAULT_RUNAS_DATA = _carregar_template_json(DEFAULT_RUNAS_PATH)
