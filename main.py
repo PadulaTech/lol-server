@@ -565,6 +565,29 @@ HTML_PAGE = """<!doctype html>
       color: #fff; margin-bottom: 10px; font-size: 0.95rem;
     }
     .auth-box { max-width: 420px; margin: 48px auto; }
+    .auth-tabs {
+      display: flex; gap: 8px; margin-bottom: 14px;
+    }
+    .auth-tab {
+      flex: 1; padding: 10px; border-radius: 10px; font-weight: 800;
+      border: 1px solid var(--border); background: #0c1017; color: var(--muted);
+      cursor: pointer; font-size: 0.88rem;
+    }
+    .auth-tab.active {
+      border-color: var(--gold); color: var(--gold-bright); background: var(--panel-2);
+    }
+    .pass-wrap {
+      position: relative; margin-bottom: 10px;
+    }
+    .pass-wrap input {
+      margin-bottom: 0; padding-right: 44px;
+    }
+    .btn-eye {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      padding: 6px 8px; border: none; background: transparent;
+      color: var(--muted); font-size: 1rem; cursor: pointer;
+    }
+    .btn-eye:hover { color: var(--gold-bright); }
     .hidden { display: none !important; }
     .tag-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .chip {
@@ -587,12 +610,27 @@ HTML_PAGE = """<!doctype html>
     <p style="color:var(--muted);font-size:0.9rem;margin-top:0;">
       Entre com sua conta ou crie uma nova (limite: 1.000 contas / 100 online).
     </p>
+
+    <div class="auth-tabs">
+      <button id="tab-login" type="button" class="auth-tab active" onclick="mudarModoAuth('login')">Entrar</button>
+      <button id="tab-register" type="button" class="auth-tab" onclick="mudarModoAuth('register')">Criar Conta</button>
+    </div>
+
     <input id="auth-user" type="text" placeholder="Usuário (ex: padula)" maxlength="24" />
-    <input id="auth-pin" type="password" placeholder="PIN / Senha" maxlength="32" />
+
+    <div class="pass-wrap">
+      <input id="auth-pin" type="password" placeholder="PIN / Senha" maxlength="32" />
+      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin', this)" title="Mostrar/ocultar senha">👁️</button>
+    </div>
+
+    <div id="wrap-pin-confirm" class="pass-wrap hidden">
+      <input id="auth-pin-confirm" type="password" placeholder="Confirmar PIN / Senha" maxlength="32" />
+      <button type="button" class="btn-eye" onclick="toggleVisibilidade('auth-pin-confirm', this)" title="Mostrar/ocultar senha">👁️</button>
+    </div>
+
     <div id="auth-err" style="color:#fca5a5;font-size:0.84rem;margin-bottom:8px;"></div>
     <div class="btn-row">
-      <button class="btn-primary" onclick="autenticar('login')">Entrar</button>
-      <button onclick="autenticar('register')">Criar Conta</button>
+      <button id="btn-auth-submit" class="btn-primary" onclick="autenticar()">Entrar</button>
     </div>
   </div>
 
@@ -639,6 +677,27 @@ HTML_PAGE = """<!doctype html>
     let username = localStorage.getItem("lol_remote_user") || "";
     let ws = null;
     let autoAccept = false;
+    let modoAuth = "login";
+
+    function mudarModoAuth(modo) {
+      modoAuth = modo;
+      document.getElementById("tab-login").classList.toggle("active", modo === "login");
+      document.getElementById("tab-register").classList.toggle("active", modo === "register");
+      document.getElementById("wrap-pin-confirm").classList.toggle("hidden", modo === "login");
+      document.getElementById("btn-auth-submit").textContent = modo === "login" ? "Entrar" : "Criar Conta";
+      document.getElementById("auth-err").textContent = "";
+    }
+
+    function toggleVisibilidade(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (inp.type === "password") {
+        inp.type = "text";
+        btn.textContent = "🙈";
+      } else {
+        inp.type = "password";
+        btn.textContent = "👁️";
+      }
+    }
 
     function mostrarApp() {
       document.getElementById("view-auth").classList.add("hidden");
@@ -656,13 +715,20 @@ HTML_PAGE = """<!doctype html>
       document.getElementById("view-auth").classList.remove("hidden");
     }
 
-    async function autenticar(tipo) {
+    async function autenticar() {
       const u = document.getElementById("auth-user").value.trim();
       const p = document.getElementById("auth-pin").value.trim();
+      const p2 = document.getElementById("auth-pin-confirm").value.trim();
       const err = document.getElementById("auth-err");
       err.textContent = "";
+
+      if (modoAuth === "register" && p !== p2) {
+        err.textContent = "As senhas não coincidem.";
+        return;
+      }
+
       try {
-        const res = await fetch(`/api/auth/${tipo}`, {
+        const res = await fetch(`/api/auth/${modoAuth}`, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({username: u, pin: p})
