@@ -1576,10 +1576,9 @@ HTML_PAGE = r"""<!doctype html>
     function openModeModal() {
       document.getElementById("picker-search").style.display = "none";
       document.getElementById("picker-title").textContent = "Escolher Modo de Jogo";
-      document.getElementById("picker-grid").innerHTML = (state.modos_disponiveis || []).map(m => {
-        const encodedMode = encodeURIComponent(String(m.key || ""));
-        return `<div class="opt-card" onclick="sendCmd({type:'selecionar_modo', modo:decodeURIComponent('${encodedMode}')}); closeModal('modal-picker')">${m.label}</div>`;
-      }).join("");
+      document.getElementById("picker-grid").innerHTML = (state.modos_disponiveis || []).map(m =>
+        `<div class="opt-card" onclick="sendCmd({type:'selecionar_modo', modo:'${m.key}'}); closeModal('modal-picker')">${m.label}</div>`
+      ).join("");
       document.getElementById("modal-picker").classList.add("open");
     }
 
@@ -1608,7 +1607,7 @@ HTML_PAGE = r"""<!doctype html>
       setTimeout(() => search.focus(), 80);
     }
 
-    function filtrarChamps(termo) {
+function filtrarChamps(termo) {
       const q = (termo || "").trim().toLowerCase();
       const keys = Object.keys(presets)
         .filter(k => k.toLowerCase().includes(q))
@@ -1620,10 +1619,10 @@ HTML_PAGE = r"""<!doctype html>
             const mediaHtml = imgName
               ? `<img src="${DDRAGON}/img/champion/${imgName}.png" onerror="this.outerHTML='<div style=\\'width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;\\'>${iniciais}</div>';" />`
               : `<div style="width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;">${iniciais}</div>`;
-            const encodedKey = encodeURIComponent(k);
+            const safeKey = k.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
             const acaoClick = pickerModo === "champ_select"
-              ? `const inp=document.getElementById('cs-champ-input'); if(inp) inp.value=decodeURIComponent('${encodedKey}'); closeModal('modal-picker'); confirmarAcaoChampSelect();`
-              : `sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:decodeURIComponent('${encodedKey}')}); closeModal('modal-picker')`;
+              ? `const inp=document.getElementById('cs-champ-input'); if(inp) inp.value='${safeKey}'; closeModal('modal-picker'); confirmarAcaoChampSelect();`
+              : `sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${safeKey}'}); closeModal('modal-picker')`;
             return `<div class="opt-card" onclick="${acaoClick}">
               ${mediaHtml}
               ${k.toUpperCase()}
