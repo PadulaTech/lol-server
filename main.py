@@ -9,7 +9,7 @@ import time
 from typing import Dict, Set
 
 import requests
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -42,6 +42,26 @@ def init_db():
             salt TEXT NOT NULL,
             criado_em REAL NOT NULL,
             ultimo_login REAL
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_presets (
+            user_id INTEGER PRIMARY KEY,
+            data TEXT NOT NULL DEFAULT '{}',
+            updated_at REAL NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES usuarios (id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_runas (
+            user_id INTEGER PRIMARY KEY,
+            data TEXT NOT NULL DEFAULT '{}',
+            updated_at REAL NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES usuarios (id)
         )
         """
     )
@@ -109,6 +129,41 @@ def db_atualizar_login(user_id: int):
     conn.close()
 
 
+def db_get_user_json(table: str, user_id: int) -> dict:
+    if table not in ("user_presets", "user_runas"):
+        return {}
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(f"SELECT data FROM {table} WHERE user_id = ?", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return {}
+    try:
+        return json.loads(row[0])
+    except json.JSONDecodeError:
+        return {}
+
+
+def db_save_user_json(table: str, user_id: int, payload: dict) -> None:
+    if table not in ("user_presets", "user_runas"):
+        return
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        f"""
+        INSERT INTO {table} (user_id, data, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            data = excluded.data,
+            updated_at = excluded.updated_at
+        """,
+        (user_id, json.dumps(payload, ensure_ascii=False), time.time()),
+    )
+    conn.commit()
+    conn.close()
+
+
 init_db()
 
 
@@ -161,6 +216,22 @@ def validar_token(token: str):
         return None
     limpar_sessoes_expiradas()
     return sessoes_ativas.get(token)
+
+
+def extrair_sessao_request(request: Request):
+    auth = request.headers.get("Authorization", "")
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token:
+        token = request.headers.get("X-Auth-Token", "").strip()
+    if not token:
+        token = request.query_params.get("token", "").strip()
+
+    sessao = validar_token(token)
+    if not sessao:
+        raise HTTPException(status_code=401, detail="Sessão inválida ou expirada.")
+    return sessao
 
 
 async def broadcast_para_browsers(user_id: int, payload: dict):
@@ -235,6 +306,35 @@ def api_health():
         "max_simultaneos": MAX_USUARIOS_SIMULTANEOS,
         "agentes_conectados": len(ws_agentes),
     }
+
+
+# ==============================
+# ROTAS DE PRESETS E RUNAS (ISOLADOS POR USUÁRIO)
+# ==============================
+@app.get("/api/presets")
+def api_get_presets(request: Request):
+    sessao = extrair_sessao_request(request)
+    return {"ok": True, "data": db_get_user_json("user_presets", sessao["user_id"])}
+
+
+@app.post("/api/presets")
+def api_save_presets(request: Request, payload: dict = Body(...)):
+    sessao = extrair_sessao_request(request)
+    db_save_user_json("user_presets", sessao["user_id"], payload)
+    return {"ok": True}
+
+
+@app.get("/api/runas")
+def api_get_runas(request: Request):
+    sessao = extrair_sessao_request(request)
+    return {"ok": True, "data": db_get_user_json("user_runas", sessao["user_id"])}
+
+
+@app.post("/api/runas")
+def api_save_runas(request: Request, payload: dict = Body(...)):
+    sessao = extrair_sessao_request(request)
+    db_save_user_json("user_runas", sessao["user_id"], payload)
+    return {"ok": True}
 
 
 # ==============================
@@ -316,6 +416,31 @@ async def websocket_browser(ws: WebSocket):
         while True:
             raw = await ws.receive_text()
             cmd = json.loads(raw)
+            cmd_type = cmd.get("type")
+
+            # Comandos de leitura/gravação direta no SQLite do usuário
+            if cmd_type == "get_presets":
+                await ws.send_text(json.dumps({
+                    "type": "presets_data",
+                    "data": db_get_user_json("user_presets", user_id),
+                }))
+                continue
+            if cmd_type == "save_presets":
+                db_save_user_json("user_presets", user_id, cmd.get("data", {}))
+                await ws.send_text(json.dumps({"type": "banner", "msg": "Presets salvos na sua conta."}))
+                continue
+            if cmd_type == "get_runas":
+                await ws.send_text(json.dumps({
+                    "type": "runas_data",
+                    "data": db_get_user_json("user_runas", user_id),
+                }))
+                continue
+            if cmd_type == "save_runas":
+                db_save_user_json("user_runas", user_id, cmd.get("data", {}))
+                await ws.send_text(json.dumps({"type": "banner", "msg": "Runas salvas na sua conta."}))
+                continue
+
+            # Demais comandos vão para o agente do PC
             agente = ws_agentes.get(user_id)
             if not agente:
                 await ws.send_text(
