@@ -1065,7 +1065,7 @@ HTML_PAGE = """<!doctype html>
       return k ? k.toUpperCase() : (cid > 0 ? `ID ${cid}` : "VAZIO");
     }
 
-    function formatarNomeDDragon(nome) {
+function formatarNomeDDragon(nome) {
       if (!nome || nome.startsWith("ID ") || nome === "VAZIO") return "";
       const key = nome.toLowerCase().replace(/[^a-z0-9]/g, "");
       const mapa = {
@@ -1083,6 +1083,7 @@ HTML_PAGE = """<!doctype html>
         masteryi: "MasterYi",
         missfortune: "MissFortune",
         nunu: "Nunu",
+        nunuwillump: "Nunu",
         reksai: "RekSai",
         renataglasc: "Renata",
         tahmkench: "TahmKench",
@@ -1254,7 +1255,7 @@ HTML_PAGE = """<!doctype html>
       setTimeout(() => search.focus(), 80);
     }
 
-    function filtrarChamps(termo) {
+function filtrarChamps(termo) {
       const q = (termo || "").trim().toLowerCase();
       const keys = Object.keys(presets)
         .filter(k => k.toLowerCase().includes(q))
@@ -1263,7 +1264,7 @@ HTML_PAGE = """<!doctype html>
         ? keys.map(k => {
             const imgName = formatarNomeDDragon(k);
             return `<div class="opt-card" onclick="sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${k}'}); closeModal('modal-picker')">
-              <img src="${imgName ? DDRAGON + '/img/champion/' + imgName + '.png' : ''}" onerror="this.style.opacity=0" />
+              <img src="${imgName ? DDRAGON + '/img/champion/' + imgName + '.png' : ''}" onerror="this.onerror=null; this.src=DDRAGON+'/img/profileicon/29.png';" />
               ${k.toUpperCase()}
             </div>`;
           }).join("")
