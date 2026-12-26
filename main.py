@@ -1607,7 +1607,7 @@ HTML_PAGE = r"""<!doctype html>
       setTimeout(() => search.focus(), 80);
     }
 
-    function filtrarChamps(termo) {
+function filtrarChamps(termo) {
       const q = (termo || "").trim().toLowerCase();
       const keys = Object.keys(presets)
         .filter(k => k.toLowerCase().includes(q))
@@ -1619,9 +1619,10 @@ HTML_PAGE = r"""<!doctype html>
             const mediaHtml = imgName
               ? `<img src="${DDRAGON}/img/champion/${imgName}.png" onerror="this.outerHTML='<div style=\\'width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;\\'>${iniciais}</div>';" />`
               : `<div style="width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;">${iniciais}</div>`;
+            const safeKey = k.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
             const acaoClick = pickerModo === "champ_select"
-              ? `const inp=document.getElementById('cs-champ-input'); if(inp) inp.value='${k}'; closeModal('modal-picker'); confirmarAcaoChampSelect();`
-              : `sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${k}'}); closeModal('modal-picker')`;
+              ? `const inp=document.getElementById('cs-champ-input'); if(inp) inp.value='${safeKey}'; closeModal('modal-picker'); confirmarAcaoChampSelect();`
+              : `sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${safeKey}'}); closeModal('modal-picker')`;
             return `<div class="opt-card" onclick="${acaoClick}">
               ${mediaHtml}
               ${k.toUpperCase()}
