@@ -435,6 +435,17 @@ def api_health():
         "agentes_conectados": len(ws_agentes),
     }
 
+@app.get("/api/public-status")
+def api_public_status():
+    return {
+        "ok": True,
+        "service": "LoL Remote Control",
+        "cadastrados": db_contar_usuarios(),
+        "max_cadastrados": MAX_USUARIOS_CADASTRADOS,
+        "simultaneos": contar_usuarios_online_unicos(),
+        "max_simultaneos": MAX_USUARIOS_SIMULTANEOS,
+        "agentes_conectados": len(ws_agentes),
+    }
 
 @app.get("/api/presets")
 def api_get_presets(request: Request):
