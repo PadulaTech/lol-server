@@ -1046,6 +1046,11 @@ HTML_PAGE = """<!doctype html>
       return k ? k.toUpperCase() : (cid > 0 ? `ID ${cid}` : "VAZIO");
     }
 
+    function formatarNomeDDragon(nome) {
+      if (!nome || nome.startsWith("ID ") || nome === "VAZIO") return "";
+      return nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
+    }
+
     function renderLobby() {
       const modos = state.modos_disponiveis || [];
       const mObj = modos.find(m => m.key === state.modo_jogo);
@@ -1080,6 +1085,7 @@ HTML_PAGE = """<!doctype html>
         slotsEl.innerHTML = slots.slice(0, 2).map((s, idx) => {
           const cid = s.championId || 0;
           const cname = nomeChampPorId(cid);
+          const imgName = formatarNomeDDragon(cname);
           const rota = (s.positionPreference || "TOP").toUpperCase();
           const ehPrio = (state.priority_positions || []).includes(rota);
           const sp1 = SPELLS[s.spell1 || 4] || SPELLS[4];
@@ -1090,7 +1096,7 @@ HTML_PAGE = """<!doctype html>
           return `
             <div class="slot-card">
               <div class="champ-box" onclick="openChampPicker(${idx})">
-                <img src="${cid > 0 ? DDRAGON+'/img/champion/'+cname+'.png' : ''}" onerror="this.style.opacity=0" />
+                <img src="${imgName ? 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/'+imgName+'_0.jpg' : ''}" onerror="this.style.opacity=0" />
                 <div class="champ-label">${cname}</div>
               </div>
               <button class="role-btn" onclick="openRolePicker(${idx})">
