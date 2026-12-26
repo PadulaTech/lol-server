@@ -1,0 +1,1028 @@
+{
+  "aatrox": {
+    "championId": 266,
+    "skinId": 266000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "ahri": {
+    "championId": 103,
+    "skinId": 103000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "akali": {
+    "championId": 84,
+    "skinId": 84000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "akshan": {
+    "championId": 166,
+    "skinId": 166000,
+    "spell1": 21,
+    "spell2": 4
+  },
+  "alistar": {
+    "championId": 12,
+    "skinId": 12043,
+    "spell1": 7,
+    "spell2": 4
+  },
+  "ambessa": {
+    "championId": 799,
+    "skinId": 799000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "amumu": {
+    "championId": 32,
+    "skinId": 32001,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "anivia": {
+    "championId": 34,
+    "skinId": 34000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "annie": {
+    "championId": 1,
+    "skinId": 1008,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "aphelios": {
+    "championId": 523,
+    "skinId": 523000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "ashe": {
+    "championId": 22,
+    "skinId": 22000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "aurelion sol": {
+    "championId": 136,
+    "skinId": 136000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "aurora": {
+    "championId": 893,
+    "skinId": 893000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "azir": {
+    "championId": 268,
+    "skinId": 268000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "bardo": {
+    "championId": 432,
+    "skinId": 432000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "bel'veth": {
+    "championId": 200,
+    "skinId": 200000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "blitzcrank": {
+    "championId": 53,
+    "skinId": 53000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "brand": {
+    "championId": 63,
+    "skinId": 63000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "braum": {
+    "championId": 201,
+    "skinId": 201000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "briar": {
+    "championId": 233,
+    "skinId": 233000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "caitlyn": {
+    "championId": 51,
+    "skinId": 51000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "camille": {
+    "championId": 164,
+    "skinId": 164000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "cassiopeia": {
+    "championId": 69,
+    "skinId": 69000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "cho'gath": {
+    "championId": 31,
+    "skinId": 31000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "corki": {
+    "championId": 42,
+    "skinId": 42000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "darius": {
+    "championId": 122,
+    "skinId": 122000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "diana": {
+    "championId": 131,
+    "skinId": 131001,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "dr. mundo": {
+    "championId": 36,
+    "skinId": 36000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "draven": {
+    "championId": 119,
+    "skinId": 119000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "ekko": {
+    "championId": 245,
+    "skinId": 245001,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "elise": {
+    "championId": 60,
+    "skinId": 60000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "evelynn": {
+    "championId": 28,
+    "skinId": 28000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "ezreal": {
+    "championId": 81,
+    "skinId": 81000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "fiddlesticks": {
+    "championId": 9,
+    "skinId": 9000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "fiora": {
+    "championId": 114,
+    "skinId": 114000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "fizz": {
+    "championId": 105,
+    "skinId": 105000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "galio": {
+    "championId": 3,
+    "skinId": 3006,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "gangplank": {
+    "championId": 41,
+    "skinId": 41000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "garen": {
+    "championId": 86,
+    "skinId": 86000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "gnar": {
+    "championId": 150,
+    "skinId": 150000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "gragas": {
+    "championId": 79,
+    "skinId": 79000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "graves": {
+    "championId": 104,
+    "skinId": 104000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "gwen": {
+    "championId": 887,
+    "skinId": 887000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "hecarim": {
+    "championId": 120,
+    "skinId": 120000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "heimerdinger": {
+    "championId": 74,
+    "skinId": 74000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "hwei": {
+    "championId": 910,
+    "skinId": 910000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "illaoi": {
+    "championId": 420,
+    "skinId": 420000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "irelia": {
+    "championId": 39,
+    "skinId": 39000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "ivern": {
+    "championId": 427,
+    "skinId": 427000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "janna": {
+    "championId": 40,
+    "skinId": 40000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "jarvan iv": {
+    "championId": 59,
+    "skinId": 59000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "jax": {
+    "championId": 24,
+    "skinId": 24000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "jayce": {
+    "championId": 126,
+    "skinId": 126000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "jhin": {
+    "championId": 202,
+    "skinId": 202000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "jinx": {
+    "championId": 222,
+    "skinId": 222000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "k'sante": {
+    "championId": 897,
+    "skinId": 897000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "kai'sa": {
+    "championId": 145,
+    "skinId": 145000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "kalista": {
+    "championId": 429,
+    "skinId": 429000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "karma": {
+    "championId": 43,
+    "skinId": 43000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "karthus": {
+    "championId": 30,
+    "skinId": 30000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "kassadin": {
+    "championId": 38,
+    "skinId": 38000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "katarina": {
+    "championId": 55,
+    "skinId": 55000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "kayle": {
+    "championId": 10,
+    "skinId": 10000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "kayn": {
+    "championId": 141,
+    "skinId": 141000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "kha'zix": {
+    "championId": 121,
+    "skinId": 121000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "kennen": {
+    "championId": 85,
+    "skinId": 85004,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "kindred": {
+    "championId": 203,
+    "skinId": 203000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "kled": {
+    "championId": 240,
+    "skinId": 240000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "kog'maw": {
+    "championId": 96,
+    "skinId": 96000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "leblanc": {
+    "championId": 7,
+    "skinId": 7000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "lee sin": {
+    "championId": 64,
+    "skinId": 64000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "leona": {
+    "championId": 89,
+    "skinId": 89000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "lillia": {
+    "championId": 876,
+    "skinId": 876000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "lissandra": {
+    "championId": 127,
+    "skinId": 127000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "locke": {
+    "championId": 805,
+    "skinId": 805000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "lucian": {
+    "championId": 236,
+    "skinId": 236000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "lulu": {
+    "championId": 117,
+    "skinId": 117000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "lux": {
+    "championId": 99,
+    "skinId": 99000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "malphite": {
+    "championId": 54,
+    "skinId": 54000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "malzahar": {
+    "championId": 90,
+    "skinId": 90000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "maokai": {
+    "championId": 57,
+    "skinId": 57000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "master yi": {
+    "championId": 11,
+    "skinId": 11000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "mel": {
+    "championId": 800,
+    "skinId": 800000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "milio": {
+    "championId": 902,
+    "skinId": 902000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "miss fortune": {
+    "championId": 21,
+    "skinId": 21000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "mordekaiser": {
+    "championId": 82,
+    "skinId": 82000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "morgana": {
+    "championId": 25,
+    "skinId": 25000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "naafiri": {
+    "championId": 950,
+    "skinId": 950000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "nami": {
+    "championId": 267,
+    "skinId": 267000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "nasus": {
+    "championId": 75,
+    "skinId": 75000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "nautilus": {
+    "championId": 111,
+    "skinId": 111000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "neeko": {
+    "championId": 518,
+    "skinId": 518000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "nidalee": {
+    "championId": 76,
+    "skinId": 76000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "nilah": {
+    "championId": 895,
+    "skinId": 895000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "nocturne": {
+    "championId": 56,
+    "skinId": 56001,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "nunu & willump": {
+    "championId": 20,
+    "skinId": 20000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "olaf": {
+    "championId": 2,
+    "skinId": 2000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "orianna": {
+    "championId": 61,
+    "skinId": 61000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "ornn": {
+    "championId": 516,
+    "skinId": 516000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "pantheon": {
+    "championId": 80,
+    "skinId": 80032,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "poppy": {
+    "championId": 78,
+    "skinId": 78001,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "pyke": {
+    "championId": 555,
+    "skinId": 555000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "qiyana": {
+    "championId": 246,
+    "skinId": 246000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "quinn": {
+    "championId": 133,
+    "skinId": 133000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "rakan": {
+    "championId": 497,
+    "skinId": 497000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "rammus": {
+    "championId": 33,
+    "skinId": 33000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "rek'sai": {
+    "championId": 421,
+    "skinId": 421000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "rell": {
+    "championId": 526,
+    "skinId": 526000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "rengar": {
+    "championId": 107,
+    "skinId": 107000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "riven": {
+    "championId": 92,
+    "skinId": 92000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "rumble": {
+    "championId": 68,
+    "skinId": 68000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "ryze": {
+    "championId": 13,
+    "skinId": 13000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "samira": {
+    "championId": 360,
+    "skinId": 360000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "sejuani": {
+    "championId": 113,
+    "skinId": 113000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "senna": {
+    "championId": 235,
+    "skinId": 235000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "seraphine": {
+    "championId": 147,
+    "skinId": 147000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "sett": {
+    "championId": 875,
+    "skinId": 875000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "shaco": {
+    "championId": 35,
+    "skinId": 35000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "shen": {
+    "championId": 98,
+    "skinId": 98051,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "shyvana": {
+    "championId": 102,
+    "skinId": 102000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "singed": {
+    "championId": 27,
+    "skinId": 27028,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "sion": {
+    "championId": 14,
+    "skinId": 14000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "sivir": {
+    "championId": 15,
+    "skinId": 15000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "skarner": {
+    "championId": 72,
+    "skinId": 72000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "smolder": {
+    "championId": 901,
+    "skinId": 901000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "sona": {
+    "championId": 37,
+    "skinId": 37000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "soraka": {
+    "championId": 16,
+    "skinId": 16000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "swain": {
+    "championId": 50,
+    "skinId": 50000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "sylas": {
+    "championId": 517,
+    "skinId": 517000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "syndra": {
+    "championId": 134,
+    "skinId": 134000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "tahm kench": {
+    "championId": 223,
+    "skinId": 223000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "taliyah": {
+    "championId": 163,
+    "skinId": 163000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "talon": {
+    "championId": 91,
+    "skinId": 91000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "taric": {
+    "championId": 44,
+    "skinId": 44000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "teemo": {
+    "championId": 17,
+    "skinId": 17000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "thresh": {
+    "championId": 412,
+    "skinId": 412000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "tristana": {
+    "championId": 18,
+    "skinId": 18000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "trundle": {
+    "championId": 48,
+    "skinId": 48029,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "tryndamere": {
+    "championId": 23,
+    "skinId": 23000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "twisted fate": {
+    "championId": 4,
+    "skinId": 4000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "twitch": {
+    "championId": 29,
+    "skinId": 29024,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "udyr": {
+    "championId": 77,
+    "skinId": 77000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "urgot": {
+    "championId": 6,
+    "skinId": 6000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "varus": {
+    "championId": 110,
+    "skinId": 110006,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "vayne": {
+    "championId": 67,
+    "skinId": 67000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "veigar": {
+    "championId": 45,
+    "skinId": 45013,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "vel'koz": {
+    "championId": 161,
+    "skinId": 161000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "vex": {
+    "championId": 711,
+    "skinId": 711000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "vi": {
+    "championId": 254,
+    "skinId": 254000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "viego": {
+    "championId": 234,
+    "skinId": 234000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "viktor": {
+    "championId": 112,
+    "skinId": 112000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "vladimir": {
+    "championId": 8,
+    "skinId": 8000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "volibear": {
+    "championId": 106,
+    "skinId": 106000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "warwick": {
+    "championId": 19,
+    "skinId": 19023,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "wukong": {
+    "championId": 62,
+    "skinId": 62000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "xayah": {
+    "championId": 498,
+    "skinId": 498000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "xerath": {
+    "championId": 101,
+    "skinId": 101000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "xin zhao": {
+    "championId": 5,
+    "skinId": 5012,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "yasuo": {
+    "championId": 157,
+    "skinId": 157054,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "yone": {
+    "championId": 777,
+    "skinId": 777000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "yorick": {
+    "championId": 83,
+    "skinId": 83000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "yunara": {
+    "championId": 804,
+    "skinId": 804000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "yuumi": {
+    "championId": 350,
+    "skinId": 350000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "zaahen": {
+    "championId": 904,
+    "skinId": 904000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "zac": {
+    "championId": 154,
+    "skinId": 154000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "zed": {
+    "championId": 238,
+    "skinId": 238000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "zeri": {
+    "championId": 221,
+    "skinId": 221000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "ziggs": {
+    "championId": 115,
+    "skinId": 115000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "zilean": {
+    "championId": 26,
+    "skinId": 26000,
+    "spell1": 3,
+    "spell2": 4
+  },
+  "zoe": {
+    "championId": 142,
+    "skinId": 142000,
+    "spell1": 12,
+    "spell2": 4
+  },
+  "zyra": {
+    "championId": 143,
+    "skinId": 143000,
+    "spell1": 12,
+    "spell2": 4
+  }
+}

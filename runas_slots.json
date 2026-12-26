@@ -1,0 +1,42 @@
+{
+  "slot_0": {
+    "slot": 0,
+    "rotulo": "Runa 1",
+    "nome": "Runa 1",
+    "pageId": 1487697874,
+    "championId": 12,
+    "primaryStyleId": 8400,
+    "subStyleId": 8200,
+    "selectedPerkIds": [
+      8437,
+      8446,
+      8473,
+      8451,
+      8226,
+      8234,
+      5008,
+      5001,
+      5001
+    ]
+  },
+  "slot_1": {
+    "slot": 1,
+    "rotulo": "Runa 2",
+    "nome": "Runa 2",
+    "pageId": null,
+    "championId": 103,
+    "primaryStyleId": 8200,
+    "subStyleId": 8100,
+    "selectedPerkIds": [
+      8229,
+      8226,
+      8234,
+      8237,
+      8126,
+      8106,
+      5008,
+      5008,
+      5001
+    ]
+  }
+}
