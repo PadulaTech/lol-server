@@ -66,7 +66,6 @@ def _carregar_template_json(path: str) -> dict:
     except Exception:
         return {}
 
-app = FastAPI(title="LoL Remote Control")
 
 app.add_middleware(
     CORSMiddleware,
