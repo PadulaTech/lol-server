@@ -37,7 +37,7 @@
   },
   "amumu": {
     "championId": 32,
-    "skinId": 32001,
+    "skinId": 32000,
     "spell1": 3,
     "spell2": 4
   },
@@ -157,7 +157,7 @@
   },
   "diana": {
     "championId": 131,
-    "skinId": 131001,
+    "skinId": 131000,
     "spell1": 3,
     "spell2": 4
   },
@@ -175,7 +175,7 @@
   },
   "ekko": {
     "championId": 245,
-    "skinId": 245001,
+    "skinId": 245000,
     "spell1": 12,
     "spell2": 4
   },
@@ -217,7 +217,7 @@
   },
   "galio": {
     "championId": 3,
-    "skinId": 3006,
+    "skinId": 3000,
     "spell1": 3,
     "spell2": 4
   },
@@ -391,7 +391,7 @@
   },
   "kennen": {
     "championId": 85,
-    "skinId": 85004,
+    "skinId": 85000,
     "spell1": 12,
     "spell2": 4
   },
@@ -565,7 +565,7 @@
   },
   "nocturne": {
     "championId": 56,
-    "skinId": 56001,
+    "skinId": 56000,
     "spell1": 3,
     "spell2": 4
   },
@@ -595,13 +595,13 @@
   },
   "pantheon": {
     "championId": 80,
-    "skinId": 80032,
+    "skinId": 80000,
     "spell1": 12,
     "spell2": 4
   },
   "poppy": {
     "championId": 78,
-    "skinId": 78001,
+    "skinId": 78000,
     "spell1": 3,
     "spell2": 4
   },
@@ -709,7 +709,7 @@
   },
   "shen": {
     "championId": 98,
-    "skinId": 98051,
+    "skinId": 98000,
     "spell1": 3,
     "spell2": 4
   },
@@ -721,7 +721,7 @@
   },
   "singed": {
     "championId": 27,
-    "skinId": 27028,
+    "skinId": 27000,
     "spell1": 3,
     "spell2": 4
   },
@@ -823,7 +823,7 @@
   },
   "trundle": {
     "championId": 48,
-    "skinId": 48029,
+    "skinId": 48000,
     "spell1": 12,
     "spell2": 4
   },
@@ -841,7 +841,7 @@
   },
   "twitch": {
     "championId": 29,
-    "skinId": 29024,
+    "skinId": 29000,
     "spell1": 3,
     "spell2": 4
   },
@@ -859,7 +859,7 @@
   },
   "varus": {
     "championId": 110,
-    "skinId": 110006,
+    "skinId": 110000,
     "spell1": 12,
     "spell2": 4
   },
@@ -871,7 +871,7 @@
   },
   "veigar": {
     "championId": 45,
-    "skinId": 45013,
+    "skinId": 45000,
     "spell1": 12,
     "spell2": 4
   },
@@ -919,7 +919,7 @@
   },
   "warwick": {
     "championId": 19,
-    "skinId": 19023,
+    "skinId": 19000,
     "spell1": 12,
     "spell2": 4
   },
@@ -943,13 +943,13 @@
   },
   "xin zhao": {
     "championId": 5,
-    "skinId": 5012,
+    "skinId": 5000,
     "spell1": 12,
     "spell2": 4
   },
   "yasuo": {
     "championId": 157,
-    "skinId": 157054,
+    "skinId": 157000,
     "spell1": 3,
     "spell2": 4
   },
