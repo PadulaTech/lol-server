@@ -150,11 +150,17 @@ def obter_catalogo_runas():
 
 
 # ==============================
-# BANCO DE DADOS (SQLite)
+# BANCO DE DADOS (SQLite WAL)
 # ==============================
+def get_conn():
+    return sqlite3.connect(DB_PATH, timeout=15)
+
+
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL;")
+    cur.execute("PRAGMA synchronous=NORMAL;")
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS usuarios (
@@ -198,7 +204,7 @@ def hash_pin(pin: str, salt: str) -> str:
 
 
 def db_contar_usuarios() -> int:
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM usuarios")
     total = cur.fetchone()[0]
@@ -207,7 +213,7 @@ def db_contar_usuarios() -> int:
 
 
 def db_buscar_usuario(username: str):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
     cur.execute(
         "SELECT id, username, pin_hash, salt FROM usuarios WHERE username = ?",
@@ -219,7 +225,7 @@ def db_buscar_usuario(username: str):
 
 
 def db_criar_usuario(username: str, pin: str):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM usuarios")
     if cur.fetchone()[0] >= MAX_USUARIOS_CADASTRADOS:
@@ -252,7 +258,7 @@ def db_criar_usuario(username: str, pin: str):
 
 
 def db_atualizar_login(user_id: int):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
     cur.execute("UPDATE usuarios SET ultimo_login = ? WHERE id = ?", (time.time(), user_id))
     conn.commit()
@@ -262,7 +268,7 @@ def db_atualizar_login(user_id: int):
 def db_get_user_json(table: str, user_id: int) -> dict:
     if table not in ("user_presets", "user_runas"):
         return {}
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
     cur.execute(f"SELECT data FROM {table} WHERE user_id = ?", (user_id,))
     row = cur.fetchone()
@@ -278,7 +284,7 @@ def db_get_user_json(table: str, user_id: int) -> dict:
 def db_save_user_json(table: str, user_id: int, payload: dict) -> None:
     if table not in ("user_presets", "user_runas"):
         return
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
     cur.execute(
         f"""
@@ -1218,9 +1224,13 @@ HTML_PAGE = """<!doctype html>
     function openRolePicker(slot) {
       document.getElementById("picker-search").style.display = "none";
       document.getElementById("picker-title").textContent = `Rota (Slot ${slot})`;
-      document.getElementById("picker-grid").innerHTML = POSICOES.map(r =>
-        `<div class="opt-card" onclick="sendCmd({type:'trocar_rota', slot:${slot}, rota:'${r}'}); closeModal('modal-picker')">${r}</div>`
-      ).join("");
+      const prios = state.priority_positions || [];
+      document.getElementById("picker-grid").innerHTML = POSICOES.map(r => {
+        const ehPrio = prios.includes(r);
+        return `<div class="opt-card" style="display:flex;align-items:center;justify-content:center;gap:6px;${ehPrio ? 'border-color:var(--blue);' : ''}" onclick="sendCmd({type:'trocar_rota', slot:${slot}, rota:'${r}'}); closeModal('modal-picker')">
+          ${ehPrio ? '<span class="role-prio" style="flex-shrink:0;"></span>' : ''}${r}
+        </div>`;
+      }).join("");
       document.getElementById("modal-picker").classList.add("open");
     }
 
