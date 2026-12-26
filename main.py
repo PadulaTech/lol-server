@@ -1165,7 +1165,7 @@ HTML_PAGE = r"""<!doctype html>
         aurelionsol: "AurelionSol",
         belveth: "Belveth",
         bardo: "Bard",
-        chogath: "Chogath",
+        chogath: "Cho'gath",
         drmundo: "DrMundo",
         jarvaniv: "JarvanIV",
         kaisa: "Kaisa",
