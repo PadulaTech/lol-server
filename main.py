@@ -18,6 +18,8 @@ from pydantic import BaseModel
 # ==============================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "usuarios.db")
+DEFAULT_PRESETS_PATH = os.path.join(BASE_DIR, "presets_slots.json")
+DEFAULT_RUNAS_PATH = os.path.join(BASE_DIR, "runas_slots.json")
 
 MAX_USUARIOS_CADASTRADOS = 1000
 MAX_USUARIOS_SIMULTANEOS = 100
@@ -25,6 +27,20 @@ SESSAO_TTL_SEG = 12 * 3600  # 12 horas
 DDRAGON_VER = "15.24.1"
 
 app = FastAPI(title="LOL Remote Server - PadulaTech")
+
+
+def _carregar_template_json(path: str) -> dict:
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+DEFAULT_PRESETS_DATA = _carregar_template_json(DEFAULT_PRESETS_PATH)
+DEFAULT_RUNAS_DATA = _carregar_template_json(DEFAULT_RUNAS_PATH)
 
 
 # ==============================
@@ -113,6 +129,17 @@ def db_criar_usuario(username: str, pin: str):
             (username.lower().strip(), p_hash, salt, agora, agora),
         )
         uid = cur.lastrowid
+
+        # Popula presets e runas padrão UMA ÚNICA VEZ na criação da conta
+        cur.execute(
+            "INSERT INTO user_presets (user_id, data, updated_at) VALUES (?, ?, ?)",
+            (uid, json.dumps(DEFAULT_PRESETS_DATA, ensure_ascii=False), agora),
+        )
+        cur.execute(
+            "INSERT INTO user_runas (user_id, data, updated_at) VALUES (?, ?, ?)",
+            (uid, json.dumps(DEFAULT_RUNAS_DATA, ensure_ascii=False), agora),
+        )
+
         conn.commit()
     except sqlite3.IntegrityError:
         conn.close()
