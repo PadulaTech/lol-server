@@ -878,6 +878,7 @@ HTML_PAGE = """<!doctype html>
   <div id="modal-picker" class="modal-bg" onclick="if(event.target===this) closeModal('modal-picker')">
     <div class="modal-card">
       <div id="picker-title" class="panel-title">Selecionar</div>
+      <input id="picker-search" type="text" placeholder="🔍 Procurar campeão..." oninput="filtrarChamps(this.value)" style="display:none; margin-bottom:8px;" />
       <div id="picker-grid" class="modal-grid"></div>
     </div>
   </div>
@@ -942,6 +943,7 @@ HTML_PAGE = """<!doctype html>
     let chatAtivo = null;
     let chatTimer = null;
     let runaEditando = null;
+    let slotPickerAtual = 0;
 
     function togglePw(id) {
       const el = document.getElementById(id);
@@ -1048,7 +1050,32 @@ HTML_PAGE = """<!doctype html>
 
     function formatarNomeDDragon(nome) {
       if (!nome || nome.startsWith("ID ") || nome === "VAZIO") return "";
-      return nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
+      const key = nome.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const mapa = {
+        aurelionsol: "AurelionSol",
+        belveth: "Belveth",
+        bardo: "Bard",
+        chogath: "Chogath",
+        drmundo: "DrMundo",
+        jarvaniv: "JarvanIV",
+        kaisa: "Kaisa",
+        khazix: "Khazix",
+        kogmaw: "KogMaw",
+        ksante: "KSante",
+        leesin: "LeeSin",
+        masteryi: "MasterYi",
+        missfortune: "MissFortune",
+        nunu: "Nunu",
+        reksai: "RekSai",
+        renataglasc: "Renata",
+        tahmkench: "TahmKench",
+        twistedfate: "TwistedFate",
+        velkoz: "Velkoz",
+        wukong: "MonkeyKing",
+        xinzhao: "XinZhao",
+      };
+      if (mapa[key]) return mapa[key];
+      return key.charAt(0).toUpperCase() + key.slice(1);
     }
 
     function renderLobby() {
@@ -1153,6 +1180,7 @@ HTML_PAGE = """<!doctype html>
     }
 
     function openModeModal() {
+      document.getElementById("picker-search").style.display = "none";
       document.getElementById("picker-title").textContent = "Escolher Modo de Jogo";
       document.getElementById("picker-grid").innerHTML = (state.modos_disponiveis || []).map(m =>
         `<div class="opt-card" onclick="sendCmd({type:'selecionar_modo', modo:'${m.key}'}); closeModal('modal-picker')">${m.label}</div>`
@@ -1161,15 +1189,34 @@ HTML_PAGE = """<!doctype html>
     }
 
     function openChampPicker(slot) {
+      slotPickerAtual = slot;
       document.getElementById("picker-title").textContent = `Campeão (Slot ${slot})`;
-      const keys = Object.keys(presets);
-      document.getElementById("picker-grid").innerHTML = keys.length
-        ? keys.map(k => `<div class="opt-card" onclick="sendCmd({type:'trocar_campeao', slot:${slot}, nome:'${k}'}); closeModal('modal-picker')">${k.toUpperCase()}</div>`).join("")
-        : `<div style="grid-column:1/-1;color:var(--muted);font-size:0.82rem;">Nenhum preset salvo ainda. Use Config → Salvar Slot 0.</div>`;
+      const search = document.getElementById("picker-search");
+      search.style.display = "block";
+      search.value = "";
+      filtrarChamps("");
       document.getElementById("modal-picker").classList.add("open");
+      setTimeout(() => search.focus(), 80);
+    }
+
+    function filtrarChamps(termo) {
+      const q = (termo || "").trim().toLowerCase();
+      const keys = Object.keys(presets)
+        .filter(k => k.toLowerCase().includes(q))
+        .sort((a, b) => a.localeCompare(b));
+      document.getElementById("picker-grid").innerHTML = keys.length
+        ? keys.map(k => {
+            const imgName = formatarNomeDDragon(k);
+            return `<div class="opt-card" onclick="sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${k}'}); closeModal('modal-picker')">
+              <img src="${imgName ? DDRAGON + '/img/champion/' + imgName + '.png' : ''}" onerror="this.style.opacity=0" />
+              ${k.toUpperCase()}
+            </div>`;
+          }).join("")
+        : `<div style="grid-column:1/-1;color:var(--muted);font-size:0.82rem;text-align:center;">Nenhum campeão encontrado.</div>`;
     }
 
     function openRolePicker(slot) {
+      document.getElementById("picker-search").style.display = "none";
       document.getElementById("picker-title").textContent = `Rota (Slot ${slot})`;
       document.getElementById("picker-grid").innerHTML = POSICOES.map(r =>
         `<div class="opt-card" onclick="sendCmd({type:'trocar_rota', slot:${slot}, rota:'${r}'}); closeModal('modal-picker')">${r}</div>`
@@ -1178,6 +1225,7 @@ HTML_PAGE = """<!doctype html>
     }
 
     function openSpellPicker(slot, spIdx, rota) {
+      document.getElementById("picker-search").style.display = "none";
       document.getElementById("picker-title").textContent = `Feitiço ${spIdx} (Slot ${slot})`;
       document.getElementById("picker-grid").innerHTML = Object.entries(SPELLS)
         .filter(([id]) => rota === "JUNGLE" || Number(id) !== 11)
