@@ -1068,6 +1068,7 @@ HTML_PAGE = """<!doctype html>
 function formatarNomeDDragon(nome) {
       if (!nome || nome.startsWith("ID ") || nome === "VAZIO") return "";
       const key = nome.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (key === "locke") return "";
       const mapa = {
         aurelionsol: "AurelionSol",
         belveth: "Belveth",
@@ -1263,8 +1264,12 @@ function filtrarChamps(termo) {
       document.getElementById("picker-grid").innerHTML = keys.length
         ? keys.map(k => {
             const imgName = formatarNomeDDragon(k);
+            const iniciais = k.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase() || "?";
+            const mediaHtml = imgName
+              ? `<img src="${DDRAGON}/img/champion/${imgName}.png" onerror="this.outerHTML='<div style=\\'width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;\\'>${iniciais}</div>';" />`
+              : `<div style="width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;">${iniciais}</div>`;
             return `<div class="opt-card" onclick="sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${k}'}); closeModal('modal-picker')">
-              <img src="${imgName ? DDRAGON + '/img/champion/' + imgName + '.png' : ''}" onerror="this.onerror=null; this.src=DDRAGON+'/img/profileicon/29.png';" />
+              ${mediaHtml}
               ${k.toUpperCase()}
             </div>`;
           }).join("")
