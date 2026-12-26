@@ -806,6 +806,37 @@ HTML_PAGE = """<!doctype html>
     .rune-chip { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #2b3b52; background: #0b0f15; padding: 2px; cursor: pointer; }
     .rune-chip.sel { border-color: var(--gold-bright); box-shadow: 0 0 8px var(--gold); }
     .rune-chip img { width: 100%; height: 100%; border-radius: 50%; }
+
+    /* CHAMP SELECT */
+    .cs-teams-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .cs-team-col { background: #0e141c; border: 1px solid #222e40; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .cs-team-header { font-size: 0.72rem; font-weight: 800; color: var(--muted); text-transform: uppercase; margin-bottom: 2px; }
+    .cs-player-slot {
+      display: flex; align-items: center; gap: 7px; padding: 5px 6px;
+      border-radius: 8px; background: #131b26; border: 1px solid #243347;
+    }
+    .cs-player-slot.me { border-color: var(--gold); background: #192434; }
+    .cs-player-slot.picking { border-color: var(--blue); box-shadow: 0 0 8px rgba(10, 200, 185, 0.35); }
+    .cs-avatar {
+      width: 32px; height: 32px; border-radius: 7px; border: 1px solid var(--border);
+      background: #0b1017; object-fit: cover; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.68rem; font-weight: 800; color: var(--gold-bright);
+    }
+    .cs-player-meta { min-width: 0; flex: 1; }
+    .cs-champ-name { font-size: 0.76rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cs-sub { font-size: 0.65rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cs-bans-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .cs-ban-box { background: #0e141c; border: 1px solid #222e40; border-radius: 9px; padding: 7px 8px; }
+    .cs-ban-list { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+    .cs-ban-chip {
+      width: 28px; height: 28px; border-radius: 6px; border: 1px solid #475569;
+      background: #141c28; overflow: hidden; display: flex; align-items: center; justify-content: center;
+      font-size: 0.62rem; font-weight: 800; color: var(--muted);
+    }
+    .cs-ban-chip.done { border-color: var(--danger); }
+    .cs-ban-chip img { width: 100%; height: 100%; object-fit: cover; }
+    .cs-action-bar { border-top: 1px solid var(--border); padding-top: 10px; }
   </style>
 </head>
 <body>
@@ -863,6 +894,26 @@ HTML_PAGE = """<!doctype html>
     <div id="banner">Conectado ao servidor. Aguardando agente do PC...</div>
     <div id="match-status-banner"></div>
     <div id="block-reason"></div>
+
+    <!-- PAINEL CHAMP SELECT (BAN & PICK) -->
+    <div id="champ-select-box" class="panel-box" style="display:none; border-color:var(--gold);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div id="cs-title" class="panel-title" style="margin:0;">Seleção de Campeões</div>
+        <span id="cs-timer" style="font-size:0.78rem; font-weight:800; color:var(--blue);"></span>
+      </div>
+
+      <div id="cs-bans" class="cs-bans-wrap"></div>
+      <div id="cs-teams" class="cs-teams-grid"></div>
+
+      <div id="cs-action-bar" class="cs-action-bar" style="display:none;">
+        <div id="cs-action-label" style="font-size:0.8rem; font-weight:800; color:var(--gold-bright); margin-bottom:6px;"></div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input id="cs-champ-input" type="text" placeholder="Preset ou ID (ex: lux ou 99)" style="flex:1;" />
+          <button type="button" class="btn-sm" style="padding:10px;" onclick="openChampSelectPicker()">Lista</button>
+          <button id="cs-btn-confirm" type="button" class="btn-sm" style="padding:10px 12px; border-color:var(--success);" onclick="confirmarAcaoChampSelect()">Confirmar</button>
+        </div>
+      </div>
+    </div>
 
     <!-- CONVITES RECEBIDOS -->
     <div id="invites-box" class="panel-box" style="display:none; border-color:var(--blue);">
@@ -985,7 +1036,7 @@ HTML_PAGE = """<!doctype html>
       modos_disponiveis: [], slots: [], priority_positions: [],
       colegas: [], amigos_online: [], conflitos: [], elenco_time: [],
       convites_recebidos: [], em_partida: false, gameflow_phase: "None",
-      mostrar_btn_pronto: true
+      mostrar_btn_pronto: true, champ_select: null
     };
     let presets = {};
     let runasConfig = {};
@@ -994,6 +1045,7 @@ HTML_PAGE = """<!doctype html>
     let chatTimer = null;
     let runaEditando = null;
     let slotPickerAtual = 0;
+    let pickerModo = "slot";
 
     function togglePw(id) {
       const el = document.getElementById(id);
@@ -1130,6 +1182,124 @@ HTML_PAGE = """<!doctype html>
       return key.charAt(0).toUpperCase() + key.slice(1);
     }
 
+    function avatarChampHtml(cid, tamanhoPx = 32) {
+      const cname = nomeChampPorId(cid || 0);
+      const imgName = formatarNomeDDragon(cname);
+      const iniciais = cname === "VAZIO"
+        ? "·"
+        : (cname.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase() || "?");
+      if (imgName) {
+        return `<img class="cs-avatar" style="width:${tamanhoPx}px;height:${tamanhoPx}px;" src="${DDRAGON}/img/champion/${imgName}.png" onerror="this.outerHTML='<div class=\\'cs-avatar\\' style=\\'width:${tamanhoPx}px;height:${tamanhoPx}px;\\'>${iniciais}</div>';" />`;
+      }
+      return `<div class="cs-avatar" style="width:${tamanhoPx}px;height:${tamanhoPx}px;">${iniciais}</div>`;
+    }
+
+    function resolverChampionIdInput(valor) {
+      const limpo = (valor || "").trim().toLowerCase();
+      if (!limpo) return 0;
+      if (/^\d+$/.test(limpo)) return Number(limpo);
+      if (presets[limpo] && Number(presets[limpo].championId) > 0) {
+        return Number(presets[limpo].championId);
+      }
+      const matchKey = Object.keys(presets).find(k => k.toLowerCase() === limpo);
+      return matchKey ? Number((presets[matchKey] || {}).championId || 0) : 0;
+    }
+
+    function confirmarAcaoChampSelect() {
+      const cs = state.champ_select;
+      if (!cs || !cs.acaoAtual) return;
+      const inp = document.getElementById("cs-champ-input");
+      const cid = resolverChampionIdInput(inp ? inp.value : "");
+      sendCmd({
+        type: "champ_select_acao",
+        action_id: cs.acaoAtual.id,
+        champion_id: cid,
+        complete: true,
+      });
+    }
+
+    function renderChampSelect() {
+      const box = document.getElementById("champ-select-box");
+      const cs = state.champ_select;
+      if (!box) return;
+
+      if (!state.em_partida || !cs || state.gameflow_phase !== "ChampSelect") {
+        box.style.display = "none";
+        return;
+      }
+
+      box.style.display = "block";
+      document.getElementById("cs-title").textContent = `Seleção · ${cs.phase || "ChampSelect"}`;
+      document.getElementById("cs-timer").textContent = `${cs.timeLeftSec ?? 0}s`;
+
+      const renderBanBox = (titulo, listaBans) => {
+        const slots = [0, 1, 2, 3, 4].map(i => {
+          const b = (listaBans || [])[i];
+          if (!b || !b.championId) {
+            return `<div class="cs-ban-chip">—</div>`;
+          }
+          const cname = nomeChampPorId(b.championId);
+          const imgName = formatarNomeDDragon(cname);
+          const cls = b.completed ? "cs-ban-chip done" : "cs-ban-chip";
+          if (imgName) {
+            return `<div class="${cls}" title="${cname}"><img src="${DDRAGON}/img/champion/${imgName}.png" onerror="this.style.display='none'" /></div>`;
+          }
+          return `<div class="${cls}" title="${cname}">${cname.slice(0, 3)}</div>`;
+        }).join("");
+        return `<div class="cs-ban-box">
+          <div class="cs-team-header">${titulo}</div>
+          <div class="cs-ban-list">${slots}</div>
+        </div>`;
+      };
+
+      document.getElementById("cs-bans").innerHTML =
+        renderBanBox("Bans Aliados", cs.bansAliados) +
+        renderBanBox("Bans Inimigos", cs.bansInimigos);
+
+      const renderTime = (titulo, lista) => `
+        <div class="cs-team-col">
+          <div class="cs-team-header">${titulo}</div>
+          ${(lista || []).map(m => {
+            const cname = nomeChampPorId(m.championId || 0);
+            const statusTxt = m.lockedIn
+              ? "Travado"
+              : (m.isPicking ? "Escolhendo..." : (m.championId > 0 ? "Destaque" : "Aguardando"));
+            const rotaTxt = m.assignedPosition ? `${m.assignedPosition} · ` : "";
+            const classes = ["cs-player-slot"];
+            if (m.eh_voce) classes.push("me");
+            if (m.isPicking) classes.push("picking");
+            return `
+              <div class="${classes.join(" ")}">
+                ${avatarChampHtml(m.championId || 0, 32)}
+                <div class="cs-player-meta">
+                  <div class="cs-champ-name">${m.eh_voce ? '★ ' : ''}${cname}</div>
+                  <div class="cs-sub">${rotaTxt}${statusTxt}</div>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>`;
+
+      document.getElementById("cs-teams").innerHTML =
+        renderTime("Seu Time", cs.myTeam) +
+        renderTime("Time Inimigo", cs.theirTeam);
+
+      const actionBar = document.getElementById("cs-action-bar");
+      if (cs.acaoAtual) {
+        actionBar.style.display = "block";
+        const ehBan = cs.acaoAtual.type === "ban";
+        document.getElementById("cs-action-label").textContent =
+          ehBan ? "SUA VEZ DE BANIR CAMPEÃO" : "SUA VEZ DE ESCOLHER CAMPEÃO";
+        const btnConf = document.getElementById("cs-btn-confirm");
+        if (btnConf) btnConf.textContent = ehBan ? "Banir" : "Escolher";
+        const inp = document.getElementById("cs-champ-input");
+        if (inp && !inp.value && cs.acaoAtual.championId > 0) {
+          inp.value = nomeChampPorId(cs.acaoAtual.championId).toLowerCase();
+        }
+      } else {
+        actionBar.style.display = "none";
+      }
+    }
+
     function renderLobby() {
       // Banner de partida em andamento
       const matchBanner = document.getElementById("match-status-banner");
@@ -1143,6 +1313,8 @@ HTML_PAGE = """<!doctype html>
         matchBanner.style.display = "none";
         matchBanner.textContent = "";
       }
+
+      renderChampSelect();
 
       // Convites recebidos
       const invBox = document.getElementById("invites-box");
@@ -1305,8 +1477,22 @@ HTML_PAGE = """<!doctype html>
     }
 
     function openChampPicker(slot) {
+      pickerModo = "slot";
       slotPickerAtual = slot;
       document.getElementById("picker-title").textContent = `Campeão (Slot ${slot})`;
+      const search = document.getElementById("picker-search");
+      search.style.display = "block";
+      search.value = "";
+      filtrarChamps("");
+      document.getElementById("modal-picker").classList.add("open");
+      setTimeout(() => search.focus(), 80);
+    }
+
+    function openChampSelectPicker() {
+      pickerModo = "champ_select";
+      const ac = (state.champ_select || {}).acaoAtual || {};
+      document.getElementById("picker-title").textContent =
+        ac.type === "ban" ? "Escolher Campeão para Banir" : "Escolher Campeão";
       const search = document.getElementById("picker-search");
       search.style.display = "block";
       search.value = "";
@@ -1327,7 +1513,10 @@ HTML_PAGE = """<!doctype html>
             const mediaHtml = imgName
               ? `<img src="${DDRAGON}/img/champion/${imgName}.png" onerror="this.outerHTML='<div style=\\'width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;\\'>${iniciais}</div>';" />`
               : `<div style="width:42px;height:42px;border-radius:8px;margin:0 auto 4px;display:flex;align-items:center;justify-content:center;background:#0b1017;border:1px solid var(--border);color:var(--gold-bright);font-weight:800;">${iniciais}</div>`;
-            return `<div class="opt-card" onclick="sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${k}'}); closeModal('modal-picker')">
+            const acaoClick = pickerModo === "champ_select"
+              ? `const inp=document.getElementById('cs-champ-input'); if(inp) inp.value='${k}'; closeModal('modal-picker'); confirmarAcaoChampSelect();`
+              : `sendCmd({type:'trocar_campeao', slot:${slotPickerAtual}, nome:'${k}'}); closeModal('modal-picker')`;
+            return `<div class="opt-card" onclick="${acaoClick}">
               ${mediaHtml}
               ${k.toUpperCase()}
             </div>`;
